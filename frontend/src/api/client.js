@@ -161,7 +161,7 @@ export async function apiRequest(
   } catch (networkErr) {
     if (networkErr?.name === 'AbortError') throw networkErr;
     throw new ApiClientError(
-      'Unable to reach the Newszify server. Please check that the backend is running.',
+      'Unable to reach the Newzlify server. Please check that the backend is running.',
       { status: 0 }
     );
   }

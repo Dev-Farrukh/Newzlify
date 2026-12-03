@@ -78,10 +78,10 @@ export default function AuthForm({
     <div>
       <div className="mb-5">
         <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EEF0FF] text-[#5B4DF5] text-[11px] font-semibold">
-          {isRegister ? 'Create your Newszify account' : 'Welcome back'}
+          {isRegister ? 'Create your Newzlify account' : 'Welcome back'}
         </span>
         <h2 className="mt-3 text-[24px] font-bold tracking-[-0.02em] text-[#14141F]">
-          {isRegister ? 'Sign up for Newszify' : 'Sign in to Newszify'}
+          {isRegister ? 'Sign up for Newzlify' : 'Sign in to Newzlify'}
         </h2>
         <p className="mt-1 text-[13px] text-[#6B7280]">
           {isRegister
@@ -248,7 +248,7 @@ export default function AuthForm({
           </>
         ) : (
           <>
-            New to Newszify?{' '}
+            New to Newzlify?{' '}
             <button
               type="button"
               onClick={() => switchMode('register')}

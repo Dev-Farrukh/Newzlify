@@ -1,13 +1,16 @@
 import { useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { X } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import AuthForm from './AuthForm';
 
 export default function AuthModal() {
+  const navigate = useNavigate();
   const {
     authModalOpen,
     authModalMode,
     authNotice,
+    authRedirectTo,
     setAuthModalMode,
     closeAuthModal,
   } = useAuth();
@@ -22,6 +25,14 @@ export default function AuthModal() {
   }, [authModalOpen, closeAuthModal]);
 
   if (!authModalOpen) return null;
+
+  const handleSuccess = () => {
+    const target = authRedirectTo;
+    closeAuthModal();
+    if (target) {
+      navigate(target);
+    }
+  };
 
   return (
     <div
@@ -48,7 +59,7 @@ export default function AuthModal() {
           mode={authModalMode}
           notice={authNotice}
           onModeChange={setAuthModalMode}
-          onSuccess={closeAuthModal}
+          onSuccess={handleSuccess}
         />
       </div>
     </div>

@@ -3,6 +3,7 @@ import { NavLink } from 'react-router-dom';
 import {
   LuBriefcase,
   LuLayoutDashboard,
+  LuLogOut,
   LuMenu,
   LuPlus,
   LuRefreshCw,
@@ -10,6 +11,7 @@ import {
   LuTrophy,
   LuX,
 } from 'react-icons/lu';
+import NewzlifyLogo from './NewzlifyLogo';
 
 const SidebarContent = ({
   combinedOverview,
@@ -18,6 +20,7 @@ const SidebarContent = ({
   refreshing,
   onNewListing,
   onRefresh,
+  onLogout,
   onCloseMobile,
 }) => {
   const navItems = [
@@ -41,20 +44,7 @@ const SidebarContent = ({
     <div className="flex flex-col justify-between h-full p-4">
       <div>
         <div className="flex items-center justify-between gap-2 px-2 pb-5 border-b border-[#F1F2F7]">
-          <div className="flex items-center gap-2.5">
-            <span className="w-8 h-8 rounded-[10px] bg-[#5B4DF5] flex items-center justify-center text-white font-bold text-[14px] shadow-[0_2px_8px_rgba(91,77,245,0.28)]">
-              N
-            </span>
-            <div>
-              <div className="flex items-center gap-1.5">
-                <span className="text-[15px] font-bold tracking-tight text-[#14141F]">Newszify</span>
-                <span className="px-2 py-0.5 rounded-full bg-[#EEF0FF] text-[#5B4DF5] text-[10px] font-semibold">
-                  Admin
-                </span>
-              </div>
-              <p className="text-[11px] text-[#6B7280]">Listings Manager</p>
-            </div>
-          </div>
+          <NewzlifyLogo size={34} badge="Admin" subtitle="Listings Manager" />
 
           {onCloseMobile && (
             <button
@@ -151,6 +141,20 @@ const SidebarContent = ({
           <LuRefreshCw size={13} className={refreshing ? 'animate-spin' : ''} />
           <span>{refreshing ? 'Syncing...' : 'Refresh Data'}</span>
         </button>
+
+        {onLogout && (
+          <button
+            type="button"
+            onClick={() => {
+              onCloseMobile?.();
+              onLogout();
+            }}
+            className="w-full h-9 px-3 rounded-xl border border-[#FECACA]/70 bg-[#FEF2F2]/60 hover:bg-[#FEE2E2] text-[#DC2626] text-[12px] font-medium inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+          >
+            <LuLogOut size={13} />
+            <span>Sign out</span>
+          </button>
+        )}
       </div>
     </div>
   );
@@ -163,6 +167,7 @@ const AdminSidebar = ({
   refreshing,
   onNewListing,
   onRefresh,
+  onLogout,
 }) => {
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -177,6 +182,7 @@ const AdminSidebar = ({
           refreshing={refreshing}
           onNewListing={onNewListing}
           onRefresh={onRefresh}
+          onLogout={onLogout}
         />
       </aside>
 
@@ -191,10 +197,7 @@ const AdminSidebar = ({
           >
             <LuMenu size={19} />
           </button>
-          <span className="w-7 h-7 rounded-[9px] bg-[#5B4DF5] flex items-center justify-center text-white font-bold text-[13px]">
-            N
-          </span>
-          <span className="text-[14.5px] font-bold text-[#14141F]">Newszify Admin</span>
+          <NewzlifyLogo size={28} badge="Admin" />
         </div>
 
         <button
@@ -224,6 +227,7 @@ const AdminSidebar = ({
               refreshing={refreshing}
               onNewListing={onNewListing}
               onRefresh={onRefresh}
+              onLogout={onLogout}
               onCloseMobile={() => setMobileOpen(false)}
             />
           </div>

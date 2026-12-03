@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { listingsApi } from '../api/listingsApi';
 import UserMenu from '../components/auth/UserMenu';
+import NewzlifyLogo from '../components/NewzlifyLogo';
 import FeaturedSection from '../components/explore/FeaturedSection';
 import ListingCard from '../components/explore/ListingCard';
 import ListingDetailPanel from '../components/explore/ListingDetailPanel';
@@ -425,13 +426,8 @@ const Explore = () => {
           aria-label="Primary Navigation"
           className="h-[60px] rounded-[18px] bg-white/95 backdrop-blur-md border border-[#ECEEF5] shadow-[0_6px_26px_-8px_rgba(15,23,42,0.06)] px-4 sm:px-5 flex items-center justify-between"
         >
-          <Link to="/" className="flex items-center gap-2.5 text-left">
-            <span className="w-7 h-7 rounded-[9px] bg-[#5B4DF5] flex items-center justify-center text-white font-bold text-[13px] shadow-[0_2px_8px_rgba(91,77,245,0.3)]">
-              N
-            </span>
-            <span className="text-[15.5px] font-semibold tracking-tight text-[#14141F]">
-              Newszify
-            </span>
+          <Link to="/" className="flex items-center text-left">
+            <NewzlifyLogo size={32} />
           </Link>
 
           <div className="hidden md:flex items-center gap-7">
@@ -521,7 +517,7 @@ const Explore = () => {
           </h1>
 
           <p className="mt-3.5 text-[14px] sm:text-[14.5px] text-[#6B7280] leading-[1.6] max-w-[520px] mx-auto">
-            Live opportunities, internships, and hackathons fetched directly from Newszify.
+            Live opportunities, internships, and hackathons fetched directly from Newzlify.
           </p>
 
           {/* Search Pill */}

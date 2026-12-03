@@ -58,7 +58,7 @@ const request = async (path, { method = 'GET', body, signal } = {}) => {
       throw networkErr;
     }
     throw new ApiError(
-      `Unable to reach the Newszify API at ${API_BASE_URL}. Please ensure the backend server is running.`,
+      `Unable to reach the Newzify API at ${API_BASE_URL}. Please ensure the backend server is running.`,
       0,
       []
     );

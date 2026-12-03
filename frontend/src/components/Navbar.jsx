@@ -4,6 +4,7 @@ import { Menu, X, ArrowUpRight, LogOut, ShieldOff } from 'lucide-react';
 import { siteContent } from '../data/siteContent';
 import { useAuth } from '../hooks/useAuth';
 import UserMenu from './auth/UserMenu';
+import NewzlifyLogo from './NewzlifyLogo';
 
 export default function Navbar() {
   const [scrolled, setScrolled] = useState(false);
@@ -55,17 +56,9 @@ export default function Navbar() {
             e.preventDefault();
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
-          className="flex items-center gap-2.5 group"
+          className="flex items-center group"
         >
-          {/* Abstract geometric logo */}
-          <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-[#6249FF] via-[#8B5CF6] to-[#A9DFF0] p-[2px] shadow-sm transition-transform duration-300 group-hover:scale-105">
-            <div className="w-full h-full bg-white rounded-[10px] flex items-center justify-center">
-              <div className="w-3.5 h-3.5 rounded-full bg-gradient-to-br from-[#6249FF] to-[#D9C7FA]" />
-            </div>
-          </div>
-          <span className="font-semibold text-[19px] tracking-tight text-[#18181B]">
-            {siteContent.brand.name}
-          </span>
+          <NewzlifyLogo size={34} />
         </a>
 
         {/* Desktop Navigation Links */}
@@ -90,7 +83,7 @@ export default function Navbar() {
 
         {/* Right Auth & Profile Controls */}
         <div className="hidden md:flex items-center gap-3">
-          <UserMenu />
+          <UserMenu redirectTo="/explore" />
         </div>
 
         {/* Mobile Menu Toggle */}
@@ -163,7 +156,7 @@ export default function Navbar() {
                   type="button"
                   onClick={() => {
                     setMobileMenuOpen(false);
-                    openAuthModal('login');
+                    openAuthModal('login', null, '/explore');
                   }}
                   className="w-full h-[46px] rounded-full bg-[#18181B] text-white text-[15px] font-medium hover:bg-[#27272A] transition-colors cursor-pointer"
                 >
@@ -173,7 +166,7 @@ export default function Navbar() {
                   type="button"
                   onClick={() => {
                     setMobileMenuOpen(false);
-                    openAuthModal('register');
+                    openAuthModal('register', null, '/explore');
                   }}
                   className="w-full h-[44px] rounded-full border border-gray-200 text-[#18181B] text-[14px] font-medium hover:bg-[#F6F7FA] transition-colors cursor-pointer"
                 >

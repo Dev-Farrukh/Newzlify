@@ -38,16 +38,19 @@ export function AuthProvider({ children }) {
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState('login');
   const [authNotice, setAuthNotice] = useState(null);
+  const [authRedirectTo, setAuthRedirectTo] = useState(null);
 
-  const openAuthModal = useCallback((mode = 'login', notice = null) => {
+  const openAuthModal = useCallback((mode = 'login', notice = null, redirectTo = null) => {
     setAuthModalMode(mode);
     setAuthNotice(notice);
+    setAuthRedirectTo(redirectTo);
     setAuthModalOpen(true);
   }, []);
 
   const closeAuthModal = useCallback(() => {
     setAuthModalOpen(false);
     setAuthNotice(null);
+    setAuthRedirectTo(null);
   }, []);
 
   useEffect(() => {
@@ -126,6 +129,7 @@ export function AuthProvider({ children }) {
       authModalOpen,
       authModalMode,
       authNotice,
+      authRedirectTo,
       setAuthModalMode,
       openAuthModal,
       closeAuthModal,
@@ -141,6 +145,7 @@ export function AuthProvider({ children }) {
       authModalOpen,
       authModalMode,
       authNotice,
+      authRedirectTo,
       openAuthModal,
       closeAuthModal,
       login,

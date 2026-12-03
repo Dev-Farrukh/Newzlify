@@ -1,12 +1,10 @@
-import React, { useEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import {
   Sparkles,
   TrendingUp,
   MessageSquare,
   GitBranch,
   Zap,
-  Activity,
-  CheckCircle2,
   ArrowUpRight,
 } from 'lucide-react';
 import gsap from 'gsap';
@@ -105,7 +103,7 @@ export default function Features() {
                 </span>
               </div>
               <span className="px-3 py-1 rounded-full text-[11px] font-medium bg-white/70 text-[#6249FF] shadow-xs">
-                Active Engine
+                Live Feed
               </span>
             </div>
 
@@ -115,38 +113,38 @@ export default function Features() {
                 <div className="flex items-center gap-2">
                   <Sparkles size={16} className="text-[#6249FF]" />
                   <span className="text-[13px] font-semibold text-[#18181B]">
-                    Context-Aware Task Routing
+                    Why-It-Fits Match Breakdown
                   </span>
                 </div>
                 <span className="text-[11px] text-emerald-600 font-semibold bg-emerald-50 px-2 py-0.5 rounded-full">
-                  Automated
+                  Active
                 </span>
               </div>
 
               {/* Progress bars & micro graph */}
               <div className="space-y-2">
                 <div className="flex justify-between text-[11px] text-[#8B8C96]">
-                  <span>PR Build Validation</span>
-                  <span className="font-semibold text-[#18181B]">100% Passed</span>
+                  <span>Profile &amp; Stack Alignment</span>
+                  <span className="font-semibold text-[#18181B]">94% Match</span>
                 </div>
                 <div className="w-full bg-purple-100/70 h-2 rounded-full overflow-hidden">
-                  <div className="bg-gradient-to-r from-[#6249FF] to-[#D9C7FA] h-full rounded-full w-full" />
+                  <div className="bg-gradient-to-r from-[#6249FF] to-[#D9C7FA] h-full rounded-full w-[94%]" />
                 </div>
               </div>
 
-              {/* Connected node visual */}
+              {/* Connected metrics */}
               <div className="grid grid-cols-3 gap-2 pt-2">
                 <div className="p-2.5 rounded-xl bg-purple-50/70 border border-purple-100/80 text-center">
-                  <p className="text-[10px] text-[#8B8C96]">Latency</p>
-                  <p className="text-[13px] font-bold text-[#6249FF]">12ms</p>
+                  <p className="text-[10px] text-[#8B8C96]">Mode</p>
+                  <p className="text-[13px] font-bold text-[#6249FF]">Remote</p>
                 </div>
                 <div className="p-2.5 rounded-xl bg-purple-50/70 border border-purple-100/80 text-center">
-                  <p className="text-[10px] text-[#8B8C96]">Velocity</p>
-                  <p className="text-[13px] font-bold text-[#6249FF]">+38%</p>
+                  <p className="text-[10px] text-[#8B8C96]">Listing</p>
+                  <p className="text-[13px] font-bold text-[#6249FF]">Featured</p>
                 </div>
                 <div className="p-2.5 rounded-xl bg-purple-50/70 border border-purple-100/80 text-center">
-                  <p className="text-[10px] text-[#8B8C96]">Accuracy</p>
-                  <p className="text-[13px] font-bold text-[#6249FF]">99.8%</p>
+                  <p className="text-[10px] text-[#8B8C96]">Deadline</p>
+                  <p className="text-[13px] font-bold text-[#6249FF]">Tracked</p>
                 </div>
               </div>
             </div>

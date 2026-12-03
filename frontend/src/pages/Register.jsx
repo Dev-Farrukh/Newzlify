@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import AuthForm from '../components/auth/AuthForm';
 import { useAuth } from '../hooks/useAuth';
+import NewzlifyLogo from '../components/NewzlifyLogo';
 
 export default function Register() {
   const navigate = useNavigate();
@@ -30,20 +31,15 @@ export default function Register() {
       <div className="relative z-10 w-full max-w-md">
         <div className="mb-6 flex items-center justify-between">
           <Link
-            to="/explore"
+            to="/"
             className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#52525B] hover:text-[#14141F]"
           >
             <ArrowLeft size={15} />
-            <span>Back to Explore</span>
+            <span>Back to Home</span>
           </Link>
 
-          <Link to="/" className="flex items-center gap-2">
-            <span className="w-7 h-7 rounded-[9px] bg-[#5B4DF5] flex items-center justify-center text-white font-bold text-[13px]">
-              N
-            </span>
-            <span className="text-[15px] font-semibold tracking-tight text-[#14141F]">
-              Newszify
-            </span>
+          <Link to="/" className="flex items-center">
+            <NewzlifyLogo size={32} />
           </Link>
         </div>
 

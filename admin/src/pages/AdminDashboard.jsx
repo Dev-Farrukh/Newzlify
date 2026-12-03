@@ -78,7 +78,7 @@ const VIEW_META = {
   },
 };
 
-const AdminDashboard = () => {
+const AdminDashboard = ({ onLogout }) => {
   const { pathname } = useLocation();
   const meta = VIEW_META[pathname] || VIEW_META['/'];
 
@@ -603,6 +603,7 @@ const AdminDashboard = () => {
           })
         }
         onRefresh={triggerRefresh}
+        onLogout={onLogout}
       />
 
       <main className="flex-1 min-w-0 px-4 sm:px-6 lg:px-8 py-6 pb-12 space-y-6 max-w-[1280px]">

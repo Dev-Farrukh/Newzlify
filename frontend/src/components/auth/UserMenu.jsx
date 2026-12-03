@@ -14,7 +14,7 @@ function getInitials(fullName = '') {
   );
 }
 
-export default function UserMenu({ extraStatsLabel, extraStatsValue }) {
+export default function UserMenu({ extraStatsLabel, extraStatsValue, redirectTo = null }) {
   const { user, isAuthenticated, isInitializing, openAuthModal, logout, logoutAll } = useAuth();
   const [open, setOpen] = useState(false);
   const [busyAction, setBusyAction] = useState(null);
@@ -43,14 +43,14 @@ export default function UserMenu({ extraStatsLabel, extraStatsValue }) {
       <div className="flex items-center gap-2">
         <button
           type="button"
-          onClick={() => openAuthModal('login')}
+          onClick={() => openAuthModal('login', null, redirectTo)}
           className="h-[38px] px-4 rounded-full bg-white border border-[#E5E7F0] hover:border-[#CFD4E6] text-[#14141F] text-[12.5px] font-medium transition-colors cursor-pointer"
         >
           Sign In
         </button>
         <button
           type="button"
-          onClick={() => openAuthModal('register')}
+          onClick={() => openAuthModal('register', null, redirectTo)}
           className="hidden sm:inline-flex items-center h-[38px] px-4 rounded-full bg-[#14141F] hover:bg-[#232334] text-white text-[12.5px] font-medium transition-colors cursor-pointer"
         >
           Register
