@@ -1,0 +1,116 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --bg-primary: #F6F7FA;
+    --text-primary: #18181B;
+    --text-secondary: #8B8C96;
+    --accent-purple: #6249FF;
+    --pastel-lavender: #D9C7FA;
+    --soft-sky-blue: #A9DFF0;
+  }
+
+  html {
+    background-color: #F6F7FA;
+    color: #18181B;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+}
+
+/* Custom font styles */
+.font-display-serif {
+  font-family: 'Bodoni Moda', 'Playfair Display', Georgia, serif;
+  font-style: italic;
+  font-weight: 500;
+}
+
+.font-sans-main {
+  font-family: 'Inter', sans-serif;
+}
+
+/* Glass card styling matching AniWall reference */
+.glass-panel {
+  background: rgba(255, 255, 255, 0.68);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.04), 0 20px 40px -20px rgba(98, 73, 255, 0.05);
+}
+
+.glass-panel-elevated {
+  background: rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  box-shadow: 0 20px 50px -15px rgba(98, 73, 255, 0.1), 0 0 0 1px rgba(98, 73, 255, 0.08);
+}
+
+.glass-nav {
+  background: rgba(255, 255, 255, 0.65);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.03);
+}
+
+.glass-card-subtle {
+  background: rgba(255, 255, 255, 0.55);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  box-shadow: 0 8px 24px -8px rgba(0, 0, 0, 0.03);
+}
+
+/* Subtle gradient cards in Feature section */
+.gradient-card-pink-lavender {
+  background: linear-gradient(135deg, rgba(254, 215, 226, 0.7) 0%, rgba(217, 199, 250, 0.75) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+}
+
+.gradient-card-sky-cyan {
+  background: linear-gradient(135deg, rgba(169, 223, 240, 0.65) 0%, rgba(186, 230, 253, 0.7) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+}
+
+.gradient-card-lilac-violet {
+  background: linear-gradient(135deg, rgba(233, 213, 255, 0.65) 0%, rgba(216, 180, 254, 0.65) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+}
+
+.gradient-card-soft-pink {
+  background: linear-gradient(135deg, rgba(253, 232, 237, 0.7) 0%, rgba(243, 232, 255, 0.7) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+}
+
+/* Soft ambient glow spots */
+.glow-spot-lavender {
+  background: radial-gradient(circle at center, rgba(217, 199, 250, 0.35) 0%, rgba(246, 247, 250, 0) 70%);
+}
+
+.glow-spot-blue {
+  background: radial-gradient(circle at center, rgba(169, 223, 240, 0.35) 0%, rgba(246, 247, 250, 0) 70%);
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 7px;
+}
+::-webkit-scrollbar-track {
+  background: #F6F7FA;
+}
+::-webkit-scrollbar-thumb {
+  background: #D1D5DB;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #9CA3AF;
+}
+
+/* Text balance and display tight spacing */
+.tracking-tightest {
+  letter-spacing: -0.04em;
+}
+
+.tracking-tighter-headline {
+  letter-spacing: -0.03em;
+}

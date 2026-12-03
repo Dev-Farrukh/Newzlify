@@ -1,0 +1,12 @@
+{
+  "name": "newzlify-backend",
+  "version": "1.0.0",
+  "description": "MERN stack backend of newzlify",
+  "license": "ISC",
+  "author": "Farrukh",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "test": "test"
+  }
+}
