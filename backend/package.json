@@ -9,12 +9,12 @@
   "scripts": {
     "start": "node server.js",
     "dev": "nodemon server.js",
-    "build": "node -e \"console.log('Backend ready')\"",
+    "build": "npm install --no-audit --no-fund",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix"
   },
   "engines": {
-    "node": ">=20.0.0"
+    "node": "22.x"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
