@@ -1,184 +1,415 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
-  Award,
-  Bookmark,
-  Calendar,
+  AlertCircle,
   Check,
   ChevronDown,
-  MapPin,
+  ChevronLeft,
+  ChevronRight,
   Menu,
+  RefreshCw,
   Search,
   SlidersHorizontal,
   X,
 } from 'lucide-react';
-import {
-  exploreCategories,
-  exploreQuickFilters,
-  extraOpportunities,
-  initialOpportunities,
-} from '../data/exploreData';
+import { listingsApi } from '../api/listingsApi';
+import UserMenu from '../components/auth/UserMenu';
+import FeaturedSection from '../components/explore/FeaturedSection';
+import ListingCard from '../components/explore/ListingCard';
+import ListingDetailPanel from '../components/explore/ListingDetailPanel';
+import { sortMergedListings } from '../utils/listingHelpers';
 
 const TOP_NAV_ITEMS = [
-  { id: 'Explore', label: 'Explore', category: 'All', savedOnly: false },
-  { id: 'Hackathons', label: 'Hackathons', category: 'Hackathon', savedOnly: false },
-  { id: 'Scholarships', label: 'Scholarships', category: 'Scholarship', savedOnly: false },
-  { id: 'Internships', label: 'Internships', category: 'Internship', savedOnly: false },
-  { id: 'Saved', label: 'Saved', category: 'All', savedOnly: true },
+  { id: 'all', label: 'Explore' },
+  { id: 'opportunities', label: 'Opportunities' },
+  { id: 'hackathons', label: 'Hackathons' },
+  { id: 'saved', label: 'Saved' },
 ];
 
 const SORT_OPTIONS = [
-  { id: 'best-match', label: 'Best match' },
-  { id: 'closing-soon', label: 'Closing soon' },
+  { id: 'newest', label: 'Newest' },
+  { id: 'match', label: 'Best match' },
+  { id: 'deadline', label: 'Closing soon' },
+  { id: 'featured', label: 'Featured first' },
+  { id: 'oldest', label: 'Oldest' },
 ];
 
-const MODE_OPTIONS = ['All', 'In person', 'Remote', 'Hybrid'];
+const STATUS_OPTIONS = ['Active', 'Upcoming', 'Closed', 'Draft', 'All'];
+const MODE_OPTIONS = ['All', 'Remote', 'In person', 'Hybrid'];
+const FEATURED_OPTIONS = [
+  { id: 'all', label: 'All' },
+  { id: 'true', label: 'Featured only' },
+  { id: 'false', label: 'Standard only' },
+];
+const MIN_MATCH_OPTIONS = [
+  { value: 0, label: 'Any match' },
+  { value: 50, label: '50%+' },
+  { value: 70, label: '70%+' },
+  { value: 80, label: '80%+' },
+  { value: 90, label: '90%+' },
+];
+const LIMIT_OPTIONS = [6, 12, 24, 48];
 
 const Explore = () => {
-  const [showExtra, setShowExtra] = useState(false);
-  const [activeNav, setActiveNav] = useState('Explore');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [activeQuickFilters, setActiveQuickFilters] = useState([]);
-  const [activeCategory, setActiveCategory] = useState('All');
-  const [savedOnly, setSavedOnly] = useState(false);
-  const [sortBy, setSortBy] = useState('best-match');
+  const [activeNav, setActiveNav] = useState('all'); // 'all' | 'opportunities' | 'hackathons' | 'saved'
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  // Query filter state
+  const [searchInput, setSearchInput] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('Active');
+  const [categoryFilter, setCategoryFilter] = useState('All');
+  const [modeFilter, setModeFilter] = useState('All');
+  const [featuredFilter, setFeaturedFilter] = useState('all');
+  const [minMatchFilter, setMinMatchFilter] = useState(0);
+  const [sortBy, setSortBy] = useState('newest');
+  const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(12);
+
+  // UI popovers & modals
   const [sortMenuOpen, setSortMenuOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [modeFilter, setModeFilter] = useState('All');
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [appliedModalItem, setAppliedModalItem] = useState(null);
-  const [profileOpen, setProfileOpen] = useState(false);
 
-  const allOpportunities = useMemo(
-    () => (showExtra ? [...initialOpportunities, ...extraOpportunities] : initialOpportunities),
-    [showExtra]
-  );
+  // Saved bookmarks (in-memory UI state)
+  const [savedIds, setSavedIds] = useState(() => new Set());
+  const [savedItemsMap, setSavedItemsMap] = useState(() => new Map());
 
-  const [savedIds, setSavedIds] = useState(() => {
-    const initial = new Set();
-    [...initialOpportunities, ...extraOpportunities].forEach((item) => {
-      if (item.defaultSaved) initial.add(item.id);
-    });
-    return initial;
+  // Retry counters
+  const [listReloadTick, setListReloadTick] = useState(0);
+  const [featuredReloadTick, setFeaturedReloadTick] = useState(0);
+  const [detailReloadTick, setDetailReloadTick] = useState(0);
+
+  // Async state keyed by request signature (avoids synchronous setState in useEffect)
+  const [overview, setOverview] = useState(null);
+  const [featuredState, setFeaturedState] = useState({ key: null, items: [], error: null });
+  const [listState, setListState] = useState({
+    key: null,
+    items: [],
+    totalCount: 0,
+    totalPages: 1,
+    error: null,
   });
+  const [selectedRef, setSelectedRef] = useState(null);
+  const [detailState, setDetailState] = useState({ key: null, item: null, error: null });
 
-  const [selectedId, setSelectedId] = useState(initialOpportunities[0].id);
+  // Debounce search input
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchInput.trim());
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
 
-  const categoryCounts = useMemo(() => {
-    const counts = { All: allOpportunities.length };
-    allOpportunities.forEach((item) => {
-      counts[item.category] = (counts[item.category] || 0) + 1;
-    });
-    return counts;
-  }, [allOpportunities]);
+  const effectiveScope = activeNav === 'saved' ? 'all' : activeNav;
 
-  const filteredOpportunities = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+  // Fetch Overview stats based on current scope
+  useEffect(() => {
+    const controller = new AbortController();
+    const request =
+      effectiveScope === 'opportunities'
+        ? listingsApi.getOpportunitiesOverview({ signal: controller.signal })
+        : effectiveScope === 'hackathons'
+          ? listingsApi.getHackathonsOverview({ signal: controller.signal })
+          : listingsApi.getCombinedOverview({ signal: controller.signal });
 
-    const list = allOpportunities.filter((item) => {
-      if (savedOnly && !savedIds.has(item.id)) return false;
-      if (activeCategory !== 'All' && item.category !== activeCategory) return false;
-      if (modeFilter !== 'All' && item.mode !== modeFilter) return false;
+    request
+      .then((res) => setOverview(res?.overview || null))
+      .catch((err) => {
+        if (err?.name !== 'AbortError') setOverview(null);
+      });
 
-      if (activeQuickFilters.length > 0) {
-        const matchesAllQuick = activeQuickFilters.every((chip) => item.tags.includes(chip));
-        if (!matchesAllQuick) return false;
+    return () => controller.abort();
+  }, [effectiveScope]);
+
+  // Fetch Featured listings
+  const featuredKey = `${effectiveScope}:${statusFilter}:${featuredReloadTick}`;
+  useEffect(() => {
+    const controller = new AbortController();
+    const featuredStatus = statusFilter === 'All' ? 'Active' : statusFilter;
+
+    const loadFeatured = async () => {
+      if (effectiveScope === 'opportunities') {
+        const res = await listingsApi.getFeaturedOpportunities(
+          { limit: 10, status: featuredStatus },
+          { signal: controller.signal }
+        );
+        return res?.data || [];
       }
-
-      if (q) {
-        const haystack = [
-          item.title,
-          item.organization,
-          item.category,
-          item.location,
-          item.reward,
-          item.about,
-        ]
-          .join(' ')
-          .toLowerCase();
-        if (!haystack.includes(q)) return false;
+      if (effectiveScope === 'hackathons') {
+        const res = await listingsApi.getFeaturedHackathons(
+          { limit: 10, status: featuredStatus },
+          { signal: controller.signal }
+        );
+        return res?.data || [];
       }
+      const [oppRes, hackRes] = await Promise.all([
+        listingsApi.getFeaturedOpportunities(
+          { limit: 10, status: featuredStatus },
+          { signal: controller.signal }
+        ),
+        listingsApi.getFeaturedHackathons(
+          { limit: 10, status: featuredStatus },
+          { signal: controller.signal }
+        ),
+      ]);
+      return sortMergedListings([...(oppRes?.data || []), ...(hackRes?.data || [])], 'match');
+    };
 
-      return true;
-    });
+    loadFeatured()
+      .then((items) => setFeaturedState({ key: featuredKey, items, error: null }))
+      .catch((err) => {
+        if (err?.name === 'AbortError') return;
+        setFeaturedState({
+          key: featuredKey,
+          items: [],
+          error: err?.message || 'Unable to load featured listings.',
+        });
+      });
 
-    return [...list].sort((a, b) => {
-      if (sortBy === 'closing-soon') return a.daysLeft - b.daysLeft;
-      return b.matchScore - a.matchScore;
-    });
-  }, [
-    allOpportunities,
-    savedOnly,
-    savedIds,
-    activeCategory,
+    return () => controller.abort();
+  }, [effectiveScope, statusFilter, featuredKey]);
+
+  // Fetch Main Paginated Listings
+  const listKey = [
+    activeNav,
+    statusFilter,
+    categoryFilter,
     modeFilter,
-    activeQuickFilters,
-    searchQuery,
+    featuredFilter,
+    minMatchFilter,
+    debouncedSearch,
     sortBy,
+    page,
+    limit,
+    listReloadTick,
+  ].join(':');
+
+  useEffect(() => {
+    if (activeNav === 'saved') return undefined;
+
+    const controller = new AbortController();
+    const queryParams = {
+      status: statusFilter,
+      category: categoryFilter,
+      mode: modeFilter,
+      isFeatured: featuredFilter === 'all' ? undefined : featuredFilter,
+      minMatch: minMatchFilter > 0 ? minMatchFilter : undefined,
+      search: debouncedSearch,
+      sort: sortBy,
+      page,
+      limit,
+    };
+
+    const loadListings = async () => {
+      if (effectiveScope === 'opportunities') {
+        const res = await listingsApi.listOpportunities(queryParams, { signal: controller.signal });
+        return {
+          items: res?.data || [],
+          totalCount: res?.total ?? (res?.data?.length || 0),
+          totalPages: res?.totalPages || 1,
+        };
+      }
+      if (effectiveScope === 'hackathons') {
+        const res = await listingsApi.listHackathons(queryParams, { signal: controller.signal });
+        return {
+          items: res?.data || [],
+          totalCount: res?.total ?? (res?.data?.length || 0),
+          totalPages: res?.totalPages || 1,
+        };
+      }
+      const [oppRes, hackRes] = await Promise.all([
+        listingsApi.listOpportunities(queryParams, { signal: controller.signal }),
+        listingsApi.listHackathons(queryParams, { signal: controller.signal }),
+      ]);
+      return {
+        items: sortMergedListings([...(oppRes?.data || []), ...(hackRes?.data || [])], sortBy),
+        totalCount: (oppRes?.total ?? 0) + (hackRes?.total ?? 0),
+        totalPages: Math.max(oppRes?.totalPages || 1, hackRes?.totalPages || 1),
+      };
+    };
+
+    loadListings()
+      .then((result) =>
+        setListState({
+          key: listKey,
+          items: result.items,
+          totalCount: result.totalCount,
+          totalPages: result.totalPages,
+          error: null,
+        })
+      )
+      .catch((err) => {
+        if (err?.name === 'AbortError') return;
+        setListState({
+          key: listKey,
+          items: [],
+          totalCount: 0,
+          totalPages: 1,
+          error: err?.message || 'Failed to load listings from server.',
+        });
+      });
+
+    return () => controller.abort();
+  }, [
+    activeNav,
+    effectiveScope,
+    statusFilter,
+    categoryFilter,
+    modeFilter,
+    featuredFilter,
+    minMatchFilter,
+    debouncedSearch,
+    sortBy,
+    page,
+    limit,
+    listKey,
   ]);
 
-  const selectedOpportunity = useMemo(() => {
-    return (
-      filteredOpportunities.find((item) => item.id === selectedId) ||
-      filteredOpportunities[0] ||
-      allOpportunities.find((item) => item.id === selectedId) ||
-      allOpportunities[0]
-    );
-  }, [filteredOpportunities, selectedId, allOpportunities]);
+  const listLoading = activeNav !== 'saved' && listState.key !== listKey;
+  const listError = activeNav !== 'saved' && listState.key === listKey ? listState.error : null;
+  const featuredLoading = featuredState.key !== featuredKey;
+  const featuredError = featuredState.key === featuredKey ? featuredState.error : null;
+  const featuredItems = featuredState.items;
+  const totalCount = listState.totalCount;
+  const totalPages = listState.totalPages;
 
-  const toggleSave = (id) => {
+  const visibleListings = useMemo(() => {
+    if (activeNav !== 'saved') return listState.items;
+    return sortMergedListings(Array.from(savedItemsMap.values()), sortBy);
+  }, [activeNav, listState.items, savedItemsMap, sortBy]);
+
+  // Derive active selected listing without cascading setState in an effect
+  const effectiveSelectedRef = useMemo(() => {
+    if (selectedRef && visibleListings.some((item) => item._id === selectedRef._id)) {
+      return selectedRef;
+    }
+    if (selectedRef && featuredItems.some((item) => item._id === selectedRef._id)) {
+      return selectedRef;
+    }
+    const first = visibleListings[0];
+    return first ? { _id: first._id, listingType: first.listingType, preview: first } : null;
+  }, [selectedRef, visibleListings, featuredItems]);
+
+  // Fetch single listing detail from GET /opportunities/:id or GET /hackathons/:id
+  const detailKey = effectiveSelectedRef
+    ? `${effectiveSelectedRef.listingType}:${effectiveSelectedRef._id}:${detailReloadTick}`
+    : null;
+
+  useEffect(() => {
+    if (!effectiveSelectedRef?._id || !detailKey) return undefined;
+
+    const controller = new AbortController();
+    listingsApi
+      .getListingById(effectiveSelectedRef.listingType, effectiveSelectedRef._id, {
+        signal: controller.signal,
+      })
+      .then((res) => {
+        setDetailState({
+          key: detailKey,
+          item: res?.data || effectiveSelectedRef.preview || null,
+          error: null,
+        });
+      })
+      .catch((err) => {
+        if (err?.name === 'AbortError') return;
+        setDetailState({
+          key: detailKey,
+          item: effectiveSelectedRef.preview || null,
+          error: err?.message || 'Unable to refresh listing details.',
+        });
+      });
+
+    return () => controller.abort();
+  }, [effectiveSelectedRef, detailKey]);
+
+  const detailLoading = Boolean(detailKey && detailState.key !== detailKey);
+  const detailError = detailKey && detailState.key === detailKey ? detailState.error : null;
+  const detailItem =
+    detailKey && detailState.key === detailKey
+      ? detailState.item
+      : effectiveSelectedRef?.preview || null;
+
+  const handleSelectItem = (item) => {
+    setSelectedRef({
+      _id: item._id,
+      listingType: item.listingType,
+      preview: item,
+    });
+  };
+
+  const toggleSave = (itemOrId) => {
+    const id = typeof itemOrId === 'string' ? itemOrId : itemOrId?._id;
+    if (!id) return;
+
+    const itemObj =
+      typeof itemOrId === 'object'
+        ? itemOrId
+        : visibleListings.find((x) => x._id === id) ||
+          featuredItems.find((x) => x._id === id) ||
+          detailItem;
+
     setSavedIds((prev) => {
       const next = new Set(prev);
-      if (next.has(id)) {
-        next.delete(id);
-      } else {
-        next.add(id);
-      }
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
+    setSavedItemsMap((prev) => {
+      const next = new Map(prev);
+      if (next.has(id)) next.delete(id);
+      else if (itemObj) next.set(id, itemObj);
       return next;
     });
   };
 
-  const toggleQuickFilter = (chip) => {
-    setActiveQuickFilters((prev) =>
-      prev.includes(chip) ? prev.filter((item) => item !== chip) : [...prev, chip]
-    );
-  };
-
-  const handleTopNavClick = (navItem) => {
-    setActiveNav(navItem.id);
-    setActiveCategory(navItem.category);
-    setSavedOnly(navItem.savedOnly);
+  const handleTopNavClick = (navId) => {
+    setActiveNav(navId);
+    setPage(1);
     setMobileMenuOpen(false);
-  };
-
-  const handleCategoryClick = (categoryId) => {
-    setActiveCategory(categoryId);
-    setSavedOnly(false);
-    if (categoryId === 'All') setActiveNav('Explore');
-    else if (categoryId === 'Hackathon') setActiveNav('Hackathons');
-    else if (categoryId === 'Scholarship') setActiveNav('Scholarships');
-    else if (categoryId === 'Internship') setActiveNav('Internships');
-    else setActiveNav('Explore');
-  };
-
-  const handleSearchSubmit = (e) => {
-    e.preventDefault();
+    if (navId === 'hackathons') {
+      setCategoryFilter('All');
+    }
   };
 
   const resetAllFilters = () => {
-    setSearchQuery('');
-    setActiveQuickFilters([]);
-    setActiveCategory('All');
-    setSavedOnly(false);
+    setSearchInput('');
+    setDebouncedSearch('');
+    setStatusFilter('Active');
+    setCategoryFilter('All');
     setModeFilter('All');
-    setActiveNav('Explore');
+    setFeaturedFilter('all');
+    setMinMatchFilter(0);
+    setSortBy('newest');
+    setPage(1);
+    setActiveNav('all');
   };
 
-  const activeSortLabel =
-    SORT_OPTIONS.find((opt) => opt.id === sortBy)?.label || 'Best match';
+  const categoryTabs = useMemo(() => {
+    const counts = {};
+    (overview?.byCategory || []).forEach((entry) => {
+      if (entry?._id) counts[entry._id] = entry.count;
+    });
+
+    const tabs = [{ id: 'All', label: 'All', count: overview?.total }];
+    Object.keys(counts).forEach((catName) => {
+      tabs.push({ id: catName, label: catName, count: counts[catName] });
+    });
+
+    return tabs;
+  }, [overview]);
+
+  const activeSortLabel = SORT_OPTIONS.find((opt) => opt.id === sortBy)?.label || 'Newest';
+  const hasActiveAdvancedFilters =
+    statusFilter !== 'Active' ||
+    modeFilter !== 'All' ||
+    featuredFilter !== 'all' ||
+    minMatchFilter > 0;
 
   return (
     <div className="min-h-screen bg-[#FAFBFD] text-[#14141F] font-sans-main relative overflow-x-hidden">
-      {/* Soft top ambient pastel aura matching the reference */}
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-x-0 top-0 h-[440px] z-0"
@@ -189,26 +420,20 @@ const Explore = () => {
       />
 
       {/* Top Floating Navbar */}
-      <header className="relative z-30 max-w-[1060px] mx-auto px-4 sm:px-6 pt-5">
+      <header className="relative z-30 max-w-[1080px] mx-auto px-4 sm:px-6 pt-5">
         <nav
           aria-label="Primary Navigation"
           className="h-[60px] rounded-[18px] bg-white/95 backdrop-blur-md border border-[#ECEEF5] shadow-[0_6px_26px_-8px_rgba(15,23,42,0.06)] px-4 sm:px-5 flex items-center justify-between"
         >
-          {/* Left Logo */}
-          <button
-            type="button"
-            onClick={resetAllFilters}
-            className="flex items-center gap-2.5 text-left cursor-pointer focus:outline-none"
-          >
+          <Link to="/" className="flex items-center gap-2.5 text-left">
             <span className="w-7 h-7 rounded-[9px] bg-[#5B4DF5] flex items-center justify-center text-white font-bold text-[13px] shadow-[0_2px_8px_rgba(91,77,245,0.3)]">
               N
             </span>
             <span className="text-[15.5px] font-semibold tracking-tight text-[#14141F]">
-              Neezlify
+              Newszify
             </span>
-          </button>
+          </Link>
 
-          {/* Center Nav Links */}
           <div className="hidden md:flex items-center gap-7">
             {TOP_NAV_ITEMS.map((item) => {
               const isActive = activeNav === item.id;
@@ -216,31 +441,26 @@ const Explore = () => {
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => handleTopNavClick(item)}
-                  className={`text-[13px] font-medium transition-colors cursor-pointer ${
+                  onClick={() => handleTopNavClick(item.id)}
+                  className={`text-[13px] font-medium transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
                     isActive
                       ? 'text-[#5B4DF5]'
                       : 'text-[#52525B] hover:text-[#14141F]'
                   }`}
                 >
-                  {item.label}
+                  <span>{item.label}</span>
+                  {item.id === 'saved' && savedIds.size > 0 && (
+                    <span className="px-1.5 py-0.2 rounded-full bg-[#EEF0FF] text-[#5B4DF5] text-[10.5px] font-semibold">
+                      {savedIds.size}
+                    </span>
+                  )}
                 </button>
               );
             })}
           </div>
 
-          {/* Right Profile Pill & Mobile Menu Toggle */}
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setProfileOpen((prev) => !prev)}
-              className="flex items-center gap-2.5 bg-[#14141F] hover:bg-[#232334] text-white rounded-full p-1 pr-4 transition-colors cursor-pointer"
-            >
-              <span className="w-7 h-7 rounded-full bg-[#ECEAFE] text-[#4338CA] text-[11px] font-semibold flex items-center justify-center">
-                F
-              </span>
-              <span className="text-[12.5px] font-medium">My profile</span>
-            </button>
+            <UserMenu extraStatsLabel="Saved listings" extraStatsValue={savedIds.size} />
 
             <button
               type="button"
@@ -253,7 +473,6 @@ const Explore = () => {
           </div>
         </nav>
 
-        {/* Mobile Dropdown Nav */}
         {mobileMenuOpen && (
           <div className="md:hidden mt-2 rounded-2xl bg-white border border-[#ECEEF5] shadow-lg p-3 flex flex-col gap-1">
             {TOP_NAV_ITEMS.map((item) => {
@@ -262,57 +481,36 @@ const Explore = () => {
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => handleTopNavClick(item)}
-                  className={`text-left px-3 py-2 rounded-xl text-[13.5px] font-medium transition-colors ${
+                  onClick={() => handleTopNavClick(item.id)}
+                  className={`text-left px-3 py-2 rounded-xl text-[13.5px] font-medium transition-colors flex items-center justify-between ${
                     isActive
                       ? 'bg-[#EEF0FF] text-[#5B4DF5]'
                       : 'text-[#52525B] hover:bg-[#F6F7FB]'
                   }`}
                 >
-                  {item.label}
+                  <span>{item.label}</span>
+                  {item.id === 'saved' && savedIds.size > 0 && (
+                    <span className="text-[11px] font-semibold text-[#5B4DF5]">
+                      {savedIds.size}
+                    </span>
+                  )}
                 </button>
               );
             })}
           </div>
         )}
-
-        {/* Lightweight Profile Summary Popover */}
-        {profileOpen && (
-          <div className="absolute right-4 sm:right-6 mt-2 w-72 rounded-2xl bg-white border border-[#E7E9F2] shadow-[0_18px_40px_-12px_rgba(15,23,42,0.12)] p-4 z-40">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <span className="w-9 h-9 rounded-full bg-[#ECEAFE] text-[#4338CA] text-[13px] font-semibold flex items-center justify-center">
-                  F
-                </span>
-                <div>
-                  <p className="text-[13.5px] font-semibold text-[#14141F]">Farhan Ali</p>
-                  <p className="text-[11.5px] text-[#6B7280]">Karachi · React & Node.js</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setProfileOpen(false)}
-                className="text-[#9CA3AF] hover:text-[#14141F] p-1"
-                aria-label="Close profile"
-              >
-                <X size={15} />
-              </button>
-            </div>
-            <div className="mt-3 pt-3 border-t border-[#F1F2F7] text-[12px] text-[#52525B] flex items-center justify-between">
-              <span>Saved opportunities</span>
-              <span className="font-semibold text-[#5B4DF5]">{savedIds.size}</span>
-            </div>
-          </div>
-        )}
       </header>
 
-      {/* Main Content */}
-      <main className="relative z-10 max-w-[1060px] mx-auto px-4 sm:px-6">
+      <main className="relative z-10 max-w-[1080px] mx-auto px-4 sm:px-6 pb-14">
         {/* Hero Header */}
-        <section className="pt-11 pb-7 text-center max-w-[760px] mx-auto">
+        <section className="pt-10 pb-7 text-center max-w-[780px] mx-auto">
           <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white/95 border border-[#E5E7F0] shadow-[0_2px_10px_-3px_rgba(15,23,42,0.05)] text-[11.5px] font-medium text-[#52525B]">
             <span className="w-1.5 h-1.5 rounded-full bg-[#5B4DF5]" />
-            <span>Ranked by how well they fit your profile</span>
+            <span>
+              {overview
+                ? `${overview.active} active listings · ${overview.featured} featured · ${overview.avgMatchScore}% avg match`
+                : 'Ranked by how well they fit your profile'}
+            </span>
           </div>
 
           <h1 className="mt-5 text-[36px] sm:text-[48px] md:text-[54px] font-bold tracking-[-0.03em] leading-[1.08] text-[#14141F]">
@@ -322,29 +520,36 @@ const Explore = () => {
             </span>
           </h1>
 
-          <p className="mt-3.5 text-[14px] sm:text-[14.5px] text-[#6B7280] leading-[1.6] max-w-[500px] mx-auto">
-            Hackathons, scholarships, internships and competitions near you,
-            <br className="hidden sm:inline" /> in one feed. No more doomscrolling to find them.
+          <p className="mt-3.5 text-[14px] sm:text-[14.5px] text-[#6B7280] leading-[1.6] max-w-[520px] mx-auto">
+            Live opportunities, internships, and hackathons fetched directly from Newszify.
           </p>
 
           {/* Search Pill */}
           <form
-            onSubmit={handleSearchSubmit}
-            className="mt-7 max-w-[600px] mx-auto flex items-center bg-white rounded-full border border-[#E4E6F0] shadow-[0_8px_28px_-8px_rgba(15,23,42,0.07)] p-1.5 pl-4 sm:pl-5 focus-within:border-[#5B4DF5]/50 focus-within:ring-2 focus-within:ring-[#5B4DF5]/10 transition-all"
+            onSubmit={(e) => {
+              e.preventDefault();
+              setDebouncedSearch(searchInput.trim());
+              setPage(1);
+            }}
+            className="mt-7 max-w-[620px] mx-auto flex items-center bg-white rounded-full border border-[#E4E6F0] shadow-[0_8px_28px_-8px_rgba(15,23,42,0.07)] p-1.5 pl-4 sm:pl-5 focus-within:border-[#5B4DF5]/50 focus-within:ring-2 focus-within:ring-[#5B4DF5]/10 transition-all"
           >
             <Search size={16} className="text-[#9CA3AF] shrink-0 mr-2.5" />
             <input
               type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search hackathons, scholarships, internships..."
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder="Search title, organization, city, category, or fit..."
               className="flex-1 bg-transparent text-[13px] sm:text-[13.5px] text-[#14141F] placeholder:text-[#9CA3AF] focus:outline-none min-w-0"
             />
-            {searchQuery && (
+            {searchInput && (
               <button
                 type="button"
-                onClick={() => setSearchQuery('')}
-                className="p-1.5 text-[#9CA3AF] hover:text-[#14141F] mr-1"
+                onClick={() => {
+                  setSearchInput('');
+                  setDebouncedSearch('');
+                  setPage(1);
+                }}
+                className="p-1.5 text-[#9CA3AF] hover:text-[#14141F] mr-1 cursor-pointer"
                 aria-label="Clear search"
               >
                 <X size={14} />
@@ -360,61 +565,129 @@ const Explore = () => {
 
           {/* Quick Filter Chips */}
           <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-            {exploreQuickFilters.map((chip) => {
-              const active = activeQuickFilters.includes(chip);
-              return (
-                <button
-                  key={chip}
-                  type="button"
-                  onClick={() => toggleQuickFilter(chip)}
-                  className={`px-3.5 py-1.5 rounded-full text-[12px] font-medium transition-all cursor-pointer ${
-                    active
-                      ? 'bg-[#EEF0FF] border border-[#5B4DF5]/40 text-[#5B4DF5]'
-                      : 'bg-white/95 border border-[#E5E7F0] text-[#3F3F46] hover:border-[#C7CAD8]'
-                  }`}
-                >
-                  {chip}
-                </button>
-              );
-            })}
+            <button
+              type="button"
+              onClick={() => {
+                setModeFilter((prev) => (prev === 'Remote' ? 'All' : 'Remote'));
+                setPage(1);
+              }}
+              className={`px-3.5 py-1.5 rounded-full text-[12px] font-medium transition-all cursor-pointer ${
+                modeFilter === 'Remote'
+                  ? 'bg-[#EEF0FF] border border-[#5B4DF5]/40 text-[#5B4DF5]'
+                  : 'bg-white/95 border border-[#E5E7F0] text-[#3F3F46] hover:border-[#C7CAD8]'
+              }`}
+            >
+              Remote
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setFeaturedFilter((prev) => (prev === 'true' ? 'all' : 'true'));
+                setPage(1);
+              }}
+              className={`px-3.5 py-1.5 rounded-full text-[12px] font-medium transition-all cursor-pointer ${
+                featuredFilter === 'true'
+                  ? 'bg-[#EEF0FF] border border-[#5B4DF5]/40 text-[#5B4DF5]'
+                  : 'bg-white/95 border border-[#E5E7F0] text-[#3F3F46] hover:border-[#C7CAD8]'
+              }`}
+            >
+              Featured only
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMinMatchFilter((prev) => (prev === 80 ? 0 : 80));
+                setPage(1);
+              }}
+              className={`px-3.5 py-1.5 rounded-full text-[12px] font-medium transition-all cursor-pointer ${
+                minMatchFilter === 80
+                  ? 'bg-[#EEF0FF] border border-[#5B4DF5]/40 text-[#5B4DF5]'
+                  : 'bg-white/95 border border-[#E5E7F0] text-[#3F3F46] hover:border-[#C7CAD8]'
+              }`}
+            >
+              80%+ match
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setSortBy((prev) => (prev === 'deadline' ? 'newest' : 'deadline'));
+                setPage(1);
+              }}
+              className={`px-3.5 py-1.5 rounded-full text-[12px] font-medium transition-all cursor-pointer ${
+                sortBy === 'deadline'
+                  ? 'bg-[#EEF0FF] border border-[#5B4DF5]/40 text-[#5B4DF5]'
+                  : 'bg-white/95 border border-[#E5E7F0] text-[#3F3F46] hover:border-[#C7CAD8]'
+              }`}
+            >
+              Closing soon
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setSearchInput((prev) => (prev === 'Karachi' ? '' : 'Karachi'));
+              }}
+              className={`px-3.5 py-1.5 rounded-full text-[12px] font-medium transition-all cursor-pointer ${
+                searchInput.trim().toLowerCase() === 'karachi'
+                  ? 'bg-[#EEF0FF] border border-[#5B4DF5]/40 text-[#5B4DF5]'
+                  : 'bg-white/95 border border-[#E5E7F0] text-[#3F3F46] hover:border-[#C7CAD8]'
+              }`}
+            >
+              Karachi
+            </button>
           </div>
         </section>
 
+        {/* Featured Section */}
+        {activeNav !== 'saved' && (
+          <FeaturedSection
+            items={featuredItems}
+            loading={featuredLoading}
+            error={featuredError}
+            onRetry={() => setFeaturedReloadTick((t) => t + 1)}
+            selectedId={effectiveSelectedRef?._id}
+            onSelect={handleSelectItem}
+          />
+        )}
+
         {/* Category Filter Tabs & Sort/Filter Controls */}
-        <section className="mt-4">
+        <section className="mt-2">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-5">
             <div className="flex flex-wrap items-center gap-2">
-              {exploreCategories.map((cat) => {
-                const isActive = !savedOnly && activeCategory === cat.id;
-                const count = categoryCounts[cat.id] || 0;
-                return (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    onClick={() => handleCategoryClick(cat.id)}
-                    className={`rounded-full px-3.5 py-1.5 text-[12.5px] font-medium inline-flex items-center gap-1.5 transition-all cursor-pointer ${
-                      isActive
-                        ? 'bg-[#14141F] text-white shadow-xs'
-                        : 'bg-white border border-[#E5E7F0] text-[#3F3F46] hover:border-[#C7CAD8]'
-                    }`}
-                  >
-                    <span>{cat.label}</span>
-                    <span
-                      className={`text-[11.5px] ${
-                        isActive ? 'text-white/75' : 'text-[#9CA3AF]'
-                      }`}
-                    >
-                      {count}
-                    </span>
-                  </button>
-                );
-              })}
-
-              {savedOnly && (
+              {activeNav === 'saved' ? (
                 <span className="rounded-full px-3.5 py-1.5 text-[12.5px] font-medium bg-[#EEF0FF] text-[#5B4DF5] inline-flex items-center gap-1.5">
-                  <span>Saved</span>
+                  <span>Saved listings</span>
                   <span className="text-[11.5px]">{savedIds.size}</span>
                 </span>
+              ) : (
+                categoryTabs.map((cat) => {
+                  const isActive = categoryFilter === cat.id;
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => {
+                        setCategoryFilter(cat.id);
+                        setPage(1);
+                      }}
+                      className={`rounded-full px-3.5 py-1.5 text-[12.5px] font-medium inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+                        isActive
+                          ? 'bg-[#14141F] text-white shadow-xs'
+                          : 'bg-white border border-[#E5E7F0] text-[#3F3F46] hover:border-[#C7CAD8]'
+                      }`}
+                    >
+                      <span>{cat.label}</span>
+                      {cat.count !== undefined && (
+                        <span
+                          className={`text-[11.5px] ${
+                            isActive ? 'text-white/75' : 'text-[#9CA3AF]'
+                          }`}
+                        >
+                          {cat.count}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })
               )}
             </div>
 
@@ -434,16 +707,17 @@ const Explore = () => {
                 </button>
 
                 {sortMenuOpen && (
-                  <div className="absolute right-0 mt-1.5 w-44 rounded-2xl bg-white border border-[#E7E9F2] shadow-lg p-1.5 z-30">
+                  <div className="absolute right-0 mt-1.5 w-48 rounded-2xl bg-white border border-[#E7E9F2] shadow-lg p-1.5 z-30">
                     {SORT_OPTIONS.map((option) => (
                       <button
                         key={option.id}
                         type="button"
                         onClick={() => {
                           setSortBy(option.id);
+                          setPage(1);
                           setSortMenuOpen(false);
                         }}
-                        className={`w-full text-left px-3 py-1.5 rounded-xl text-[12.5px] font-medium flex items-center justify-between transition-colors ${
+                        className={`w-full text-left px-3 py-1.5 rounded-xl text-[12.5px] font-medium flex items-center justify-between transition-colors cursor-pointer ${
                           sortBy === option.id
                             ? 'bg-[#EEF0FF] text-[#5B4DF5]'
                             : 'text-[#3F3F46] hover:bg-[#F6F7FB]'
@@ -465,7 +739,7 @@ const Explore = () => {
                   setSortMenuOpen(false);
                 }}
                 className={`h-[34px] px-3.5 rounded-full border text-[12.5px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
-                  filtersOpen || modeFilter !== 'All'
+                  filtersOpen || hasActiveAdvancedFilters
                     ? 'bg-[#EEF0FF] border-[#5B4DF5]/40 text-[#5B4DF5]'
                     : 'bg-white border-[#E5E7F0] hover:border-[#C7CAD8] text-[#27272A]'
                 }`}
@@ -476,16 +750,40 @@ const Explore = () => {
             </div>
           </div>
 
-          {/* Expandable Mode Filter Bar */}
+          {/* Expandable Filters Panel */}
           {filtersOpen && (
-            <div className="mb-5 p-3.5 rounded-2xl bg-white border border-[#E7E9F2] shadow-xs flex flex-wrap items-center justify-between gap-3">
+            <div className="mb-5 p-4 rounded-2xl bg-white border border-[#E7E9F2] shadow-xs space-y-3">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[12px] font-medium text-[#6B7280] mr-1">Format:</span>
+                <span className="text-[12px] font-medium text-[#6B7280] w-20">Status:</span>
+                {STATUS_OPTIONS.map((status) => (
+                  <button
+                    key={status}
+                    type="button"
+                    onClick={() => {
+                      setStatusFilter(status);
+                      setPage(1);
+                    }}
+                    className={`px-3 py-1 rounded-full text-[12px] font-medium transition-colors cursor-pointer ${
+                      statusFilter === status
+                        ? 'bg-[#14141F] text-white'
+                        : 'bg-[#F6F7FB] text-[#3F3F46] hover:bg-[#ECEEF5]'
+                    }`}
+                  >
+                    {status}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[12px] font-medium text-[#6B7280] w-20">Format:</span>
                 {MODE_OPTIONS.map((mode) => (
                   <button
                     key={mode}
                     type="button"
-                    onClick={() => setModeFilter(mode)}
+                    onClick={() => {
+                      setModeFilter(mode);
+                      setPage(1);
+                    }}
                     className={`px-3 py-1 rounded-full text-[12px] font-medium transition-colors cursor-pointer ${
                       modeFilter === mode
                         ? 'bg-[#14141F] text-white'
@@ -496,260 +794,215 @@ const Explore = () => {
                   </button>
                 ))}
               </div>
-              <button
-                type="button"
-                onClick={resetAllFilters}
-                className="text-[12px] font-medium text-[#5B4DF5] hover:underline cursor-pointer"
-              >
-                Reset all
-              </button>
+
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[12px] font-medium text-[#6B7280] w-20">Min match:</span>
+                  {MIN_MATCH_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => {
+                        setMinMatchFilter(opt.value);
+                        setPage(1);
+                      }}
+                      className={`px-3 py-1 rounded-full text-[12px] font-medium transition-colors cursor-pointer ${
+                        minMatchFilter === opt.value
+                          ? 'bg-[#14141F] text-white'
+                          : 'bg-[#F6F7FB] text-[#3F3F46] hover:bg-[#ECEEF5]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[12px] font-medium text-[#6B7280]">Visibility:</span>
+                  {FEATURED_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        setFeaturedFilter(opt.id);
+                        setPage(1);
+                      }}
+                      className={`px-3 py-1 rounded-full text-[12px] font-medium transition-colors cursor-pointer ${
+                        featuredFilter === opt.id
+                          ? 'bg-[#14141F] text-white'
+                          : 'bg-[#F6F7FB] text-[#3F3F46] hover:bg-[#ECEEF5]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+
+                  <button
+                    type="button"
+                    onClick={resetAllFilters}
+                    className="ml-2 text-[12px] font-medium text-[#5B4DF5] hover:underline cursor-pointer"
+                  >
+                    Reset all
+                  </button>
+                </div>
+              </div>
             </div>
           )}
 
           {/* Main 2-Column Split: Cards Grid + Detail Panel */}
           <div className="grid grid-cols-1 lg:grid-cols-[1.66fr_1fr] gap-5 items-start">
-            {/* Left Side: Cards Grid + Load More */}
             <div>
-              {filteredOpportunities.length === 0 ? (
+              {listError ? (
+                <div className="rounded-[22px] bg-white border border-red-200 p-8 text-center">
+                  <AlertCircle size={24} className="mx-auto text-red-500" />
+                  <p className="mt-2.5 text-[15px] font-semibold text-[#14141F]">
+                    Could not load listings
+                  </p>
+                  <p className="mt-1 text-[13px] text-[#6B7280]">{listError}</p>
+                  <button
+                    type="button"
+                    onClick={() => setListReloadTick((t) => t + 1)}
+                    className="mt-4 px-5 py-2 rounded-full bg-[#14141F] text-white text-[12.5px] font-medium inline-flex items-center gap-1.5 hover:bg-[#232334] cursor-pointer"
+                  >
+                    <RefreshCw size={13} />
+                    <span>Retry</span>
+                  </button>
+                </div>
+              ) : listLoading ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  {[0, 1, 2, 3].map((idx) => (
+                    <div
+                      key={idx}
+                      className="h-56 rounded-[20px] bg-white border border-[#E7E9F2] p-5 animate-pulse flex flex-col justify-between"
+                    >
+                      <div>
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-9 h-9 rounded-[11px] bg-[#ECEEF5]" />
+                          <div className="space-y-1.5 flex-1">
+                            <div className="h-3 w-28 rounded bg-[#ECEEF5]" />
+                            <div className="h-4 w-20 rounded-full bg-[#F1F2F7]" />
+                          </div>
+                        </div>
+                        <div className="mt-4 h-5 w-4/5 rounded bg-[#ECEEF5]" />
+                        <div className="mt-3 h-3 w-2/3 rounded bg-[#F1F2F7]" />
+                        <div className="mt-2 h-3 w-1/2 rounded bg-[#F1F2F7]" />
+                      </div>
+                      <div className="pt-3 border-t border-[#F1F2F7] flex justify-between">
+                        <div className="h-3 w-24 rounded bg-[#ECEEF5]" />
+                        <div className="h-5 w-16 rounded-full bg-[#EEF0FF]" />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : visibleListings.length === 0 ? (
                 <div className="rounded-[22px] bg-white border border-[#E7E9F2] p-10 text-center">
                   <p className="text-[15px] font-semibold text-[#14141F]">
-                    No matching opportunities found
+                    {activeNav === 'saved'
+                      ? 'No saved listings yet'
+                      : 'No matching listings found'}
                   </p>
                   <p className="mt-1.5 text-[13px] text-[#6B7280]">
-                    Try clearing a search term or switching category filters.
+                    {activeNav === 'saved'
+                      ? 'Bookmark opportunities or hackathons to review them here.'
+                      : 'Try clearing a search term or adjusting status/category filters.'}
                   </p>
                   <button
                     type="button"
                     onClick={resetAllFilters}
                     className="mt-4 px-5 py-2 rounded-full bg-[#14141F] text-white text-[12.5px] font-medium hover:bg-[#232334] cursor-pointer"
                   >
-                    Reset filters
+                    {activeNav === 'saved' ? 'Explore listings' : 'Reset filters'}
                   </button>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                  {filteredOpportunities.map((item) => {
-                    const isSelected = selectedOpportunity?.id === item.id;
-                    const isSaved = savedIds.has(item.id);
+                <>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    {visibleListings.map((item) => (
+                      <ListingCard
+                        key={item._id}
+                        item={item}
+                        isSelected={effectiveSelectedRef?._id === item._id}
+                        isSaved={savedIds.has(item._id)}
+                        onSelect={handleSelectItem}
+                        onToggleSave={() => toggleSave(item)}
+                      />
+                    ))}
+                  </div>
 
-                    return (
-                      <article
-                        key={item.id}
-                        onClick={() => setSelectedId(item.id)}
-                        className={`rounded-[20px] bg-white p-4.5 cursor-pointer transition-all duration-150 flex flex-col justify-between ${
-                          isSelected
-                            ? 'border-[1.5px] border-[#5B4DF5] shadow-[0_8px_28px_-10px_rgba(91,77,245,0.22)]'
-                            : 'border border-[#E7E9F2] shadow-[0_4px_16px_-6px_rgba(15,23,42,0.04)] hover:border-[#CFD4E6]'
-                        }`}
-                      >
-                        <div>
-                          {/* Card Header */}
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="flex items-start gap-2.5 min-w-0">
-                              <div
-                                className={`w-9 h-9 rounded-[11px] flex items-center justify-center text-[11.5px] font-semibold shrink-0 ${item.avatarClass}`}
-                              >
-                                {item.initials}
-                              </div>
-                              <div className="min-w-0">
-                                <p className="text-[11.5px] text-[#6B7280] font-medium truncate">
-                                  {item.organization}
-                                </p>
-                                <span
-                                  className={`inline-block mt-0.5 px-2 py-0.5 rounded-full text-[10.5px] font-medium ${item.badgeClass}`}
-                                >
-                                  {item.category}
-                                </span>
-                              </div>
-                            </div>
+                  {/* Pagination Controls */}
+                  {activeNav !== 'saved' && (
+                    <div className="mt-6 flex flex-col sm:flex-row items-center justify-between gap-3 rounded-2xl bg-white border border-[#E7E9F2] px-4 py-3">
+                      <div className="text-[12px] text-[#6B7280] flex items-center gap-2">
+                        <span>
+                          Showing <strong className="text-[#14141F]">{visibleListings.length}</strong>{' '}
+                          of <strong className="text-[#14141F]">{totalCount}</strong> results
+                        </span>
+                        <span>·</span>
+                        <label className="inline-flex items-center gap-1.5">
+                          <span>Per page:</span>
+                          <select
+                            value={limit}
+                            onChange={(e) => {
+                              setLimit(Number(e.target.value));
+                              setPage(1);
+                            }}
+                            className="rounded-lg border border-[#E5E7F0] bg-[#FAFBFD] px-2 py-0.5 text-[12px] text-[#14141F] focus:outline-none"
+                          >
+                            {LIMIT_OPTIONS.map((opt) => (
+                              <option key={opt} value={opt}>
+                                {opt}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      </div>
 
-                            <button
-                              type="button"
-                              aria-label={isSaved ? 'Remove bookmark' : 'Save opportunity'}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                toggleSave(item.id);
-                              }}
-                              className={`w-7.5 h-7.5 rounded-full flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
-                                isSaved
-                                  ? 'bg-[#EEF0FF] text-[#5B4DF5]'
-                                  : 'border border-[#E5E7F0] text-[#6B7280] hover:text-[#14141F] hover:border-[#CBD5E1]'
-                              }`}
-                            >
-                              <Bookmark
-                                size={13}
-                                className={isSaved ? 'fill-[#5B4DF5]' : ''}
-                              />
-                            </button>
-                          </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={page <= 1}
+                          onClick={() => setPage((p) => Math.max(1, p - 1))}
+                          className="h-8 px-3 rounded-full border border-[#E5E7F0] text-[12px] font-medium text-[#14141F] hover:bg-[#F6F7FB] disabled:opacity-45 disabled:cursor-not-allowed inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <ChevronLeft size={13} />
+                          <span>Prev</span>
+                        </button>
 
-                          {/* Card Title */}
-                          <h2 className="mt-3 text-[15px] font-semibold text-[#14141F] leading-[1.32] tracking-[-0.01em]">
-                            {item.title}
-                          </h2>
+                        <span className="text-[12px] font-medium text-[#3F3F46] px-2">
+                          Page {page} of {totalPages}
+                        </span>
 
-                          {/* Location & Deadline */}
-                          <div className="mt-3 space-y-1.5 text-[12px] text-[#6B7280]">
-                            <div className="flex items-center gap-1.5">
-                              <MapPin size={12.5} className="text-[#9CA3AF] shrink-0" />
-                              <span className="truncate">{item.location}</span>
-                            </div>
-                            <div className="flex items-center gap-1.5">
-                              <Calendar size={12.5} className="text-[#9CA3AF] shrink-0" />
-                              <span className="truncate">{item.deadline}</span>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Card Footer */}
-                        <div className="mt-3.5 pt-3 border-t border-[#F1F2F7] flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-1.5 text-[11.5px] font-medium text-[#3F3F46] min-w-0">
-                            <Award size={13} className="text-[#9CA3AF] shrink-0" />
-                            <span className="truncate">{item.reward}</span>
-                          </div>
-                          <span className="shrink-0 px-2.5 py-0.5 rounded-full bg-[#EEF0FF] text-[#5B4DF5] text-[11px] font-semibold">
-                            {item.matchScore}% match
-                          </span>
-                        </div>
-                      </article>
-                    );
-                  })}
-                </div>
+                        <button
+                          type="button"
+                          disabled={page >= totalPages}
+                          onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                          className="h-8 px-3 rounded-full border border-[#E5E7F0] text-[12px] font-medium text-[#14141F] hover:bg-[#F6F7FB] disabled:opacity-45 disabled:cursor-not-allowed inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <span>Next</span>
+                          <ChevronRight size={13} />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </>
               )}
-
-              {/* Load More Button */}
-              <div className="mt-6 flex justify-center">
-                <button
-                  type="button"
-                  onClick={() => setShowExtra((prev) => !prev)}
-                  className="px-5 py-2.5 rounded-full bg-white border border-[#E5E7F0] text-[12.5px] font-medium text-[#14141F] shadow-[0_2px_8px_-2px_rgba(15,23,42,0.04)] hover:bg-[#F9FAFB] transition-colors cursor-pointer"
-                >
-                  {showExtra ? 'Show fewer opportunities' : 'Load more opportunities'}
-                </button>
-              </div>
             </div>
 
-            {/* Right Side: Opportunity Detail Panel */}
-            {selectedOpportunity && (
-              <aside className="rounded-[24px] bg-white border border-[#E7E9F2] p-6 shadow-[0_14px_40px_-14px_rgba(15,23,42,0.08)] lg:sticky lg:top-6">
-                <div className="flex items-center justify-between gap-2">
-                  <span
-                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium ${selectedOpportunity.badgeClass}`}
-                  >
-                    {selectedOpportunity.category}
-                  </span>
-                  <span className="px-2.5 py-0.5 rounded-full bg-[#EEF0FF] text-[#5B4DF5] text-[11px] font-semibold">
-                    {selectedOpportunity.matchScore}% match
-                  </span>
-                </div>
-
-                <h2 className="mt-3.5 text-[20px] font-bold text-[#14141F] leading-[1.25] tracking-[-0.02em]">
-                  {selectedOpportunity.title}
-                </h2>
-                <p className="mt-1 text-[12.5px] text-[#6B7280]">
-                  by {selectedOpportunity.organization}
-                </p>
-
-                {/* Why It Fits You Callout */}
-                <div className="mt-4 rounded-[16px] bg-[#F4F3FF] border border-[#E8E5FF] p-4">
-                  <p className="font-display-serif italic text-[#5B4DF5] text-[13.5px] font-medium">
-                    Why it fits you
-                  </p>
-                  <p className="mt-1 text-[12.5px] text-[#4B5563] leading-[1.55]">
-                    {selectedOpportunity.whyItFits}
-                  </p>
-                </div>
-
-                {/* 2x2 Key Info Grid */}
-                <div className="mt-5 pb-5 border-b border-[#F1F2F7] grid grid-cols-2 gap-x-4 gap-y-3.5">
-                  <div>
-                    <p className="text-[11px] text-[#9CA3AF]">Location</p>
-                    <p className="mt-0.5 text-[12.5px] font-semibold text-[#14141F]">
-                      {selectedOpportunity.location}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-[11px] text-[#9CA3AF]">Deadline</p>
-                    <p className="mt-0.5 text-[12.5px] font-semibold text-[#14141F]">
-                      {selectedOpportunity.deadline}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-[11px] text-[#9CA3AF]">Reward</p>
-                    <p className="mt-0.5 text-[12.5px] font-semibold text-[#14141F]">
-                      {selectedOpportunity.reward}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-[11px] text-[#9CA3AF]">Team size</p>
-                    <p className="mt-0.5 text-[12.5px] font-semibold text-[#14141F]">
-                      {selectedOpportunity.teamSize}
-                    </p>
-                  </div>
-                </div>
-
-                {/* About Section */}
-                <div className="mt-5">
-                  <h3 className="text-[13px] font-semibold text-[#14141F]">About</h3>
-                  <p className="mt-1.5 text-[12.5px] text-[#52525B] leading-[1.6]">
-                    {selectedOpportunity.about}
-                  </p>
-                </div>
-
-                {/* Who Can Apply */}
-                <div className="mt-5">
-                  <h3 className="text-[13px] font-semibold text-[#14141F]">
-                    Who can apply
-                  </h3>
-                  <ul className="mt-2 space-y-2">
-                    {selectedOpportunity.eligibility.map((line) => (
-                      <li
-                        key={line}
-                        className="flex items-start gap-2 text-[12.5px] text-[#52525B] leading-snug"
-                      >
-                        <Check size={13.5} className="text-[#5B4DF5] shrink-0 mt-0.5" />
-                        <span>{line}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                {/* Actions */}
-                <div className="mt-6 flex items-center gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => setAppliedModalItem(selectedOpportunity)}
-                    className="flex-1 h-11 rounded-full bg-[#14141F] hover:bg-[#232334] text-white text-[13px] font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-                  >
-                    <span>Apply now</span>
-                    <span aria-hidden="true">→</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => toggleSave(selectedOpportunity.id)}
-                    className={`h-11 px-5 rounded-full border text-[13px] font-medium transition-colors cursor-pointer ${
-                      savedIds.has(selectedOpportunity.id)
-                        ? 'bg-[#EEF0FF] border-[#5B4DF5]/40 text-[#5B4DF5]'
-                        : 'bg-white border-[#E5E7F0] text-[#14141F] hover:bg-[#F9FAFB]'
-                    }`}
-                  >
-                    {savedIds.has(selectedOpportunity.id) ? 'Saved' : 'Save'}
-                  </button>
-                </div>
-              </aside>
-            )}
+            {/* Right Side: Detail Panel (live GET /:id) */}
+            <ListingDetailPanel
+              item={detailItem}
+              loading={detailLoading}
+              error={detailError}
+              onRetry={() => setDetailReloadTick((t) => t + 1)}
+              isSaved={Boolean(detailItem && savedIds.has(detailItem._id))}
+              onToggleSave={(id) => toggleSave(detailItem || id)}
+              onApplyClick={(item) => setAppliedModalItem(item)}
+            />
           </div>
         </section>
-
-        {/* Bottom Sample Disclaimer */}
-        <footer className="mt-12 pb-8 text-center">
-          <p className="text-[11.5px] text-[#9CA3AF]">
-            Sample listings shown for design purposes only.
-          </p>
-        </footer>
       </main>
 
-      {/* Apply Confirmation Modal */}
+      {/* Apply Info Modal (shown when listing has no external applyUrl) */}
       {appliedModalItem && (
         <div
           className="fixed inset-0 z-50 bg-[#14141F]/35 backdrop-blur-xs flex items-center justify-center p-4"
@@ -762,19 +1015,20 @@ const Explore = () => {
             <div className="flex items-start justify-between gap-3">
               <div>
                 <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#EEF0FF] text-[#5B4DF5] text-[11px] font-semibold">
-                  {appliedModalItem.matchScore}% profile match
+                  {appliedModalItem.matchScore ?? 0}% profile match
                 </span>
                 <h3 className="mt-2.5 text-[18px] font-bold text-[#14141F] leading-snug">
                   {appliedModalItem.title}
                 </h3>
                 <p className="mt-1 text-[12.5px] text-[#6B7280]">
-                  Hosted by {appliedModalItem.organization} · {appliedModalItem.deadline}
+                  Hosted by {appliedModalItem.organization} ·{' '}
+                  {appliedModalItem.deadlineLabel || `${appliedModalItem.daysLeft} days left`}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setAppliedModalItem(null)}
-                className="p-1.5 rounded-full text-[#9CA3AF] hover:text-[#14141F] hover:bg-[#F6F7FB]"
+                className="p-1.5 rounded-full text-[#9CA3AF] hover:text-[#14141F] hover:bg-[#F6F7FB] cursor-pointer"
                 aria-label="Close modal"
               >
                 <X size={16} />
@@ -782,8 +1036,8 @@ const Explore = () => {
             </div>
 
             <p className="mt-4 text-[13px] text-[#52525B] leading-relaxed">
-              This is a sample listing preview. Your Neezlify profile (React, Node.js, Karachi)
-              is ready to pre-fill applications once live submissions are connected.
+              This listing does not have an external application URL configured yet. Check back
+              soon or contact <strong>{appliedModalItem.organization}</strong> directly.
             </p>
 
             <div className="mt-5 flex justify-end gap-2">

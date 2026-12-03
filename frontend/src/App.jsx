@@ -12,6 +12,7 @@ import CTA from './components/CTA';
 import Footer from './components/Footer';
 import Ribbon3D from './components/Ribbon3D';
 import Router from './Router';
+import AuthModal from './components/auth/AuthModal';
 import { useLenis } from './hooks/useLenis';
 
 function LandingPage() {
@@ -66,5 +67,10 @@ function LandingPage() {
 }
 
 export default function App() {
-  return <Router homeElement={<LandingPage />} />;
+  return (
+    <>
+      <Router homeElement={<LandingPage />} />
+      <AuthModal />
+    </>
+  );
 }

@@ -1,10 +1,14 @@
-import React, { useState, useEffect } from 'react';
-import { Menu, X, ArrowUpRight } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
+import { Menu, X, ArrowUpRight, LogOut, ShieldOff } from 'lucide-react';
 import { siteContent } from '../data/siteContent';
+import { useAuth } from '../hooks/useAuth';
+import UserMenu from './auth/UserMenu';
 
 export default function Navbar() {
   const [scrolled, setScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const { user, isAuthenticated, openAuthModal, logout, logoutAll } = useAuth();
 
   useEffect(() => {
     const handleScroll = () => {
@@ -76,19 +80,17 @@ export default function Navbar() {
               {link.label}
             </a>
           ))}
+          <Link
+            to="/explore"
+            className="text-[14px] font-medium text-[#6249FF] hover:text-[#4F39E8] transition-colors relative py-1"
+          >
+            Explore
+          </Link>
         </div>
 
-        {/* Right CTA Button */}
-        <div className="hidden md:flex items-center gap-4">
-          <button
-            onClick={() => {
-              const el = document.querySelector('#pricing');
-              if (el) handleNavClick({ preventDefault: () => {} }, '#pricing');
-            }}
-            className="h-[44px] px-6 rounded-full bg-[#18181B] text-white text-[14px] font-medium hover:bg-[#27272A] active:scale-98 transition-all duration-200 shadow-sm hover:shadow flex items-center gap-1.5"
-          >
-            <span>Sign In</span>
-          </button>
+        {/* Right Auth & Profile Controls */}
+        <div className="hidden md:flex items-center gap-3">
+          <UserMenu />
         </div>
 
         {/* Mobile Menu Toggle */}
@@ -118,17 +120,67 @@ export default function Navbar() {
               <ArrowUpRight size={16} className="text-[#8B8C96]" />
             </a>
           ))}
+          <Link
+            to="/explore"
+            onClick={() => setMobileMenuOpen(false)}
+            className="px-3 py-2.5 rounded-xl text-[16px] font-medium text-[#6249FF] hover:bg-[#F6F7FA] transition-colors flex items-center justify-between"
+          >
+            <span>Explore Opportunities</span>
+            <ArrowUpRight size={16} />
+          </Link>
           <div className="pt-2 border-t border-gray-100 mt-1">
-            <button
-              onClick={() => {
-                setMobileMenuOpen(false);
-                const el = document.querySelector('#pricing');
-                if (el) handleNavClick({ preventDefault: () => {} }, '#pricing');
-              }}
-              className="w-full h-[46px] rounded-full bg-[#18181B] text-white text-[15px] font-medium hover:bg-[#27272A] transition-colors"
-            >
-              Sign In
-            </button>
+            {isAuthenticated ? (
+              <div className="space-y-2">
+                <p className="px-2 text-[13px] text-[#6B7280] truncate">
+                  Signed in as <span className="font-semibold text-[#18181B]">{user?.fullName}</span>
+                </p>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    setMobileMenuOpen(false);
+                    await logout();
+                  }}
+                  className="w-full h-[42px] rounded-full bg-[#F6F7FA] text-[#18181B] text-[14px] font-medium hover:bg-[#ECEEF5] transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <LogOut size={15} />
+                  <span>Sign Out</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    setMobileMenuOpen(false);
+                    await logoutAll();
+                  }}
+                  className="w-full h-[42px] rounded-full bg-red-50 text-red-600 text-[14px] font-medium hover:bg-red-100 transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <ShieldOff size={15} />
+                  <span>Sign Out All Devices</span>
+                </button>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    openAuthModal('login');
+                  }}
+                  className="w-full h-[46px] rounded-full bg-[#18181B] text-white text-[15px] font-medium hover:bg-[#27272A] transition-colors cursor-pointer"
+                >
+                  Sign In
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    openAuthModal('register');
+                  }}
+                  className="w-full h-[44px] rounded-full border border-gray-200 text-[#18181B] text-[14px] font-medium hover:bg-[#F6F7FA] transition-colors cursor-pointer"
+                >
+                  Create Account
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}
