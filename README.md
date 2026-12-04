@@ -1,4 +1,4 @@
-# Newszify
+# Newzlify
 
 Full-stack platform for discovering **opportunities/jobs** and **hackathons**, consisting of three applications in one repository:
 
@@ -11,7 +11,7 @@ Full-stack platform for discovering **opportunities/jobs** and **hackathons**, c
 ## Project Structure
 
 ```text
-Newszify/
+Newzlify/
 ├── frontend/               # Public website (React + Vite + Tailwind v4)
 │   ├── src/
 │   │   ├── api/            # Auth & listings API clients with token refresh
@@ -67,7 +67,7 @@ Create `backend/.env` from `backend/.env.example`:
 ```env
 PORT=5000
 NODE_ENV=development
-MONGO_URI=mongodb://127.0.0.1:27017/newszify
+MONGO_URI=mongodb://127.0.0.1:27017/Newzlify
 JWT_ACCESS_SECRET=replace_with_64_char_random_hex_access_secret
 JWT_REFRESH_SECRET=replace_with_64_char_random_hex_refresh_secret
 JWT_ACCESS_EXPIRES_IN=15m
