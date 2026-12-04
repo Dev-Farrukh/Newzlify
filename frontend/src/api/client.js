@@ -13,7 +13,32 @@ const REQUEST_BASE_URL =
     ? '/api/v1'
     : API_BASE_URL;
 
-let accessToken = null;
+const ACCESS_TOKEN_STORAGE_KEY = 'newzlify_access_token';
+
+function readStoredAccessToken() {
+  try {
+    return typeof window !== 'undefined'
+      ? window.localStorage.getItem(ACCESS_TOKEN_STORAGE_KEY)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredAccessToken(token) {
+  try {
+    if (typeof window === 'undefined') return;
+    if (token) {
+      window.localStorage.setItem(ACCESS_TOKEN_STORAGE_KEY, token);
+    } else {
+      window.localStorage.removeItem(ACCESS_TOKEN_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage quota or private mode restrictions
+  }
+}
+
+let accessToken = readStoredAccessToken();
 let refreshPromise = null;
 let authFailureHandler = null;
 
@@ -28,15 +53,20 @@ export class ApiClientError extends Error {
 }
 
 export function getAccessToken() {
+  if (!accessToken) {
+    accessToken = readStoredAccessToken();
+  }
   return accessToken;
 }
 
 export function setAccessToken(token) {
   accessToken = token || null;
+  writeStoredAccessToken(accessToken);
 }
 
 export function clearAccessToken() {
   accessToken = null;
+  writeStoredAccessToken(null);
 }
 
 export function setAuthFailureHandler(handler) {
@@ -145,19 +175,24 @@ export async function apiRequest(
     serializedBody = typeof body === 'string' ? body : JSON.stringify(body);
   }
 
-  if (auth && accessToken) {
-    requestHeaders.Authorization = `Bearer ${accessToken}`;
+  const currentToken = getAccessToken();
+  if (auth && currentToken) {
+    requestHeaders.Authorization = `Bearer ${currentToken}`;
   }
 
   let response;
   try {
-    response = await fetch(buildUrl(normalizedPath, params), {
+    const fetchOptions = {
       method,
       headers: requestHeaders,
       body: serializedBody,
       credentials: shouldIncludeCredentials,
       signal,
-    });
+    };
+    if (method.toUpperCase() === 'GET') {
+      fetchOptions.cache = 'no-store';
+    }
+    response = await fetch(buildUrl(normalizedPath, params), fetchOptions);
   } catch (networkErr) {
     if (networkErr?.name === 'AbortError') throw networkErr;
     throw new ApiClientError(

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertCircle,
@@ -35,7 +35,15 @@ const SORT_OPTIONS = [
   { id: 'oldest', label: 'Oldest' },
 ];
 
-const STATUS_OPTIONS = ['Active', 'Upcoming', 'Closed', 'Draft', 'All'];
+const STATUS_OPTIONS = [
+  { id: 'Open', label: 'Active & Upcoming' },
+  { id: 'Active', label: 'Active' },
+  { id: 'Upcoming', label: 'Upcoming' },
+  { id: 'Closed', label: 'Closed' },
+  { id: 'Draft', label: 'Draft' },
+  { id: 'All', label: 'All' },
+];
+const OPEN_STATUSES = new Set(['Active', 'Upcoming']);
 const MODE_OPTIONS = ['All', 'Remote', 'In person', 'Hybrid'];
 const FEATURED_OPTIONS = [
   { id: 'all', label: 'All' },
@@ -58,7 +66,7 @@ const Explore = () => {
   // Query filter state
   const [searchInput, setSearchInput] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('Active');
+  const [statusFilter, setStatusFilter] = useState('Open');
   const [categoryFilter, setCategoryFilter] = useState('All');
   const [modeFilter, setModeFilter] = useState('All');
   const [featuredFilter, setFeaturedFilter] = useState('all');
@@ -71,6 +79,7 @@ const Explore = () => {
   const [sortMenuOpen, setSortMenuOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [appliedModalItem, setAppliedModalItem] = useState(null);
+  const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
 
   // Saved bookmarks (in-memory UI state)
   const [savedIds, setSavedIds] = useState(() => new Set());
@@ -105,6 +114,48 @@ const Explore = () => {
 
   const effectiveScope = activeNav === 'saved' ? 'all' : activeNav;
 
+  const lastFocusSyncRef = useRef(0);
+
+  const refreshAllFeeds = useCallback(() => {
+    setListReloadTick((t) => t + 1);
+    setFeaturedReloadTick((t) => t + 1);
+  }, []);
+
+  // Automatically sync when user returns to this tab after creating/editing listings in Admin
+  useEffect(() => {
+    const handleReturnToTab = () => {
+      if (document.visibilityState && document.visibilityState !== 'visible') return;
+      const now = Date.now();
+      if (now - lastFocusSyncRef.current < 2000) return;
+      lastFocusSyncRef.current = now;
+      refreshAllFeeds();
+    };
+
+    window.addEventListener('focus', handleReturnToTab);
+    document.addEventListener('visibilitychange', handleReturnToTab);
+    return () => {
+      window.removeEventListener('focus', handleReturnToTab);
+      document.removeEventListener('visibilitychange', handleReturnToTab);
+    };
+  }, [refreshAllFeeds]);
+
+  // Lock body scroll and support Escape key for mobile detail sheet
+  useEffect(() => {
+    if (!mobileDetailOpen) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    if (window.innerWidth < 1024) {
+      document.body.style.overflow = 'hidden';
+    }
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') setMobileDetailOpen(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [mobileDetailOpen]);
+
   // Fetch Overview stats based on current scope
   useEffect(() => {
     const controller = new AbortController();
@@ -122,13 +173,18 @@ const Explore = () => {
       });
 
     return () => controller.abort();
-  }, [effectiveScope]);
+  }, [effectiveScope, listReloadTick]);
 
   // Fetch Featured listings
-  const featuredKey = `${effectiveScope}:${statusFilter}:${featuredReloadTick}`;
+  const featuredKey = `${effectiveScope}:${statusFilter}:${featuredReloadTick}:${listReloadTick}`;
   useEffect(() => {
     const controller = new AbortController();
-    const featuredStatus = statusFilter === 'All' ? 'Active' : statusFilter;
+    const featuredStatus = statusFilter === 'All' || statusFilter === 'Open' ? 'All' : statusFilter;
+
+    const filterOpenFeatured = (items) =>
+      statusFilter === 'Open'
+        ? items.filter((item) => OPEN_STATUSES.has(item.status || 'Active'))
+        : items;
 
     const loadFeatured = async () => {
       if (effectiveScope === 'opportunities') {
@@ -136,14 +192,14 @@ const Explore = () => {
           { limit: 10, status: featuredStatus },
           { signal: controller.signal }
         );
-        return res?.data || [];
+        return filterOpenFeatured(res?.data || []);
       }
       if (effectiveScope === 'hackathons') {
         const res = await listingsApi.getFeaturedHackathons(
           { limit: 10, status: featuredStatus },
           { signal: controller.signal }
         );
-        return res?.data || [];
+        return filterOpenFeatured(res?.data || []);
       }
       const [oppRes, hackRes] = await Promise.all([
         listingsApi.getFeaturedOpportunities(
@@ -155,7 +211,10 @@ const Explore = () => {
           { signal: controller.signal }
         ),
       ]);
-      return sortMergedListings([...(oppRes?.data || []), ...(hackRes?.data || [])], 'match');
+      return sortMergedListings(
+        filterOpenFeatured([...(oppRes?.data || []), ...(hackRes?.data || [])]),
+        'match'
+      );
     };
 
     loadFeatured()
@@ -191,44 +250,63 @@ const Explore = () => {
     if (activeNav === 'saved') return undefined;
 
     const controller = new AbortController();
+    const isOpenStatusMode = statusFilter === 'Open';
     const queryParams = {
-      status: statusFilter,
+      status: isOpenStatusMode ? 'All' : statusFilter,
       category: categoryFilter,
       mode: modeFilter,
       isFeatured: featuredFilter === 'all' ? undefined : featuredFilter,
       minMatch: minMatchFilter > 0 ? minMatchFilter : undefined,
       search: debouncedSearch,
       sort: sortBy,
-      page,
-      limit,
+      page: isOpenStatusMode ? 1 : page,
+      limit: isOpenStatusMode ? 100 : limit,
+    };
+
+    const filterAndPaginateOpen = (rawItems, apiTotal, apiTotalPages) => {
+      if (!isOpenStatusMode) {
+        return {
+          items: rawItems,
+          totalCount: apiTotal,
+          totalPages: apiTotalPages,
+        };
+      }
+      const openItems = rawItems.filter((item) => OPEN_STATUSES.has(item.status || 'Active'));
+      const start = (page - 1) * limit;
+      return {
+        items: openItems.slice(start, start + limit),
+        totalCount: openItems.length,
+        totalPages: Math.max(1, Math.ceil(openItems.length / limit)),
+      };
     };
 
     const loadListings = async () => {
       if (effectiveScope === 'opportunities') {
         const res = await listingsApi.listOpportunities(queryParams, { signal: controller.signal });
-        return {
-          items: res?.data || [],
-          totalCount: res?.total ?? (res?.data?.length || 0),
-          totalPages: res?.totalPages || 1,
-        };
+        return filterAndPaginateOpen(
+          res?.data || [],
+          res?.total ?? (res?.data?.length || 0),
+          res?.totalPages || 1
+        );
       }
       if (effectiveScope === 'hackathons') {
         const res = await listingsApi.listHackathons(queryParams, { signal: controller.signal });
-        return {
-          items: res?.data || [],
-          totalCount: res?.total ?? (res?.data?.length || 0),
-          totalPages: res?.totalPages || 1,
-        };
+        return filterAndPaginateOpen(
+          res?.data || [],
+          res?.total ?? (res?.data?.length || 0),
+          res?.totalPages || 1
+        );
       }
       const [oppRes, hackRes] = await Promise.all([
         listingsApi.listOpportunities(queryParams, { signal: controller.signal }),
         listingsApi.listHackathons(queryParams, { signal: controller.signal }),
       ]);
-      return {
-        items: sortMergedListings([...(oppRes?.data || []), ...(hackRes?.data || [])], sortBy),
-        totalCount: (oppRes?.total ?? 0) + (hackRes?.total ?? 0),
-        totalPages: Math.max(oppRes?.totalPages || 1, hackRes?.totalPages || 1),
-      };
+      const merged = sortMergedListings([...(oppRes?.data || []), ...(hackRes?.data || [])], sortBy);
+      return filterAndPaginateOpen(
+        merged,
+        (oppRes?.total ?? 0) + (hackRes?.total ?? 0),
+        Math.max(oppRes?.totalPages || 1, hackRes?.totalPages || 1)
+      );
     };
 
     loadListings()
@@ -338,6 +416,7 @@ const Explore = () => {
       listingType: item.listingType,
       preview: item,
     });
+    setMobileDetailOpen(true);
   };
 
   const toggleSave = (itemOrId) => {
@@ -368,17 +447,16 @@ const Explore = () => {
 
   const handleTopNavClick = (navId) => {
     setActiveNav(navId);
+    setCategoryFilter('All');
     setPage(1);
     setMobileMenuOpen(false);
-    if (navId === 'hackathons') {
-      setCategoryFilter('All');
-    }
+    setMobileDetailOpen(false);
   };
 
   const resetAllFilters = () => {
     setSearchInput('');
     setDebouncedSearch('');
-    setStatusFilter('Active');
+    setStatusFilter('Open');
     setCategoryFilter('All');
     setModeFilter('All');
     setFeaturedFilter('all');
@@ -404,7 +482,7 @@ const Explore = () => {
 
   const activeSortLabel = SORT_OPTIONS.find((opt) => opt.id === sortBy)?.label || 'Newest';
   const hasActiveAdvancedFilters =
-    statusFilter !== 'Active' ||
+    statusFilter !== 'Open' ||
     modeFilter !== 'All' ||
     featuredFilter !== 'all' ||
     minMatchFilter > 0;
@@ -687,7 +765,17 @@ const Explore = () => {
               )}
             </div>
 
-            <div className="flex items-center gap-2.5 self-start lg:self-auto relative">
+            <div className="flex items-center gap-2 self-start lg:self-auto relative">
+              <button
+                type="button"
+                onClick={refreshAllFeeds}
+                title="Refresh latest listings"
+                aria-label="Refresh latest listings"
+                className="h-[34px] w-[34px] rounded-full bg-white border border-[#E5E7F0] hover:border-[#C7CAD8] text-[#27272A] inline-flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <RefreshCw size={13.5} className={listLoading ? 'animate-spin text-[#5B4DF5]' : ''} />
+              </button>
+
               {/* Sort Dropdown */}
               <div className="relative">
                 <button
@@ -751,21 +839,21 @@ const Explore = () => {
             <div className="mb-5 p-4 rounded-2xl bg-white border border-[#E7E9F2] shadow-xs space-y-3">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-[12px] font-medium text-[#6B7280] w-20">Status:</span>
-                {STATUS_OPTIONS.map((status) => (
+                {STATUS_OPTIONS.map((statusOpt) => (
                   <button
-                    key={status}
+                    key={statusOpt.id}
                     type="button"
                     onClick={() => {
-                      setStatusFilter(status);
+                      setStatusFilter(statusOpt.id);
                       setPage(1);
                     }}
                     className={`px-3 py-1 rounded-full text-[12px] font-medium transition-colors cursor-pointer ${
-                      statusFilter === status
+                      statusFilter === statusOpt.id
                         ? 'bg-[#14141F] text-white'
                         : 'bg-[#F6F7FB] text-[#3F3F46] hover:bg-[#ECEEF5]'
                     }`}
                   >
-                    {status}
+                    {statusOpt.label}
                   </button>
                 ))}
               </div>
@@ -984,24 +1072,70 @@ const Explore = () => {
               )}
             </div>
 
-            {/* Right Side: Detail Panel (live GET /:id) */}
-            <ListingDetailPanel
-              item={detailItem}
-              loading={detailLoading}
-              error={detailError}
-              onRetry={() => setDetailReloadTick((t) => t + 1)}
-              isSaved={Boolean(detailItem && savedIds.has(detailItem._id))}
-              onToggleSave={(id) => toggleSave(detailItem || id)}
-              onApplyClick={(item) => setAppliedModalItem(item)}
-            />
+            {/* Right Side: Desktop Detail Panel (live GET /:id) */}
+            <div className="hidden lg:block lg:sticky lg:top-6">
+              <ListingDetailPanel
+                item={detailItem}
+                loading={detailLoading}
+                error={detailError}
+                onRetry={() => setDetailReloadTick((t) => t + 1)}
+                isSaved={Boolean(detailItem && savedIds.has(detailItem._id))}
+                onToggleSave={(id) => toggleSave(detailItem || id)}
+                onApplyClick={(item) => setAppliedModalItem(item)}
+              />
+            </div>
           </div>
         </section>
       </main>
 
+      {/* Mobile Bottom Sheet Detail Drawer (< lg) */}
+      {mobileDetailOpen && detailItem && (
+        <div
+          className="lg:hidden fixed inset-0 z-50 bg-[#14141F]/45 backdrop-blur-xs flex items-end sm:items-center justify-center sm:p-4"
+          onClick={() => setMobileDetailOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Listing details"
+        >
+          <div
+            className="w-full max-w-lg bg-white rounded-t-[28px] sm:rounded-[28px] border border-[#E7E9F2] shadow-2xl max-h-[88vh] flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="shrink-0 px-5 pt-3 pb-2.5 border-b border-[#F1F2F7] flex items-center justify-between bg-white">
+              <div className="flex items-center gap-2">
+                <span className="w-8 h-1 rounded-full bg-[#E5E7F0] sm:hidden" />
+                <span className="text-[12px] font-semibold text-[#6B7280]">Listing Details</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileDetailOpen(false)}
+                aria-label="Close listing details"
+                className="p-1.5 rounded-full text-[#6B7280] hover:text-[#14141F] hover:bg-[#F6F7FB] cursor-pointer"
+              >
+                <X size={17} />
+              </button>
+            </div>
+            <div className="overflow-y-auto overscroll-contain">
+              <ListingDetailPanel
+                inSheet
+                onClose={() => setMobileDetailOpen(false)}
+                item={detailItem}
+                loading={detailLoading}
+                error={detailError}
+                onRetry={() => setDetailReloadTick((t) => t + 1)}
+                isSaved={Boolean(detailItem && savedIds.has(detailItem._id))}
+                onToggleSave={(id) => toggleSave(detailItem || id)}
+                onApplyClick={(item) => setAppliedModalItem(item)}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Apply Info Modal (shown when listing has no external applyUrl) */}
       {appliedModalItem && (
         <div
-          className="fixed inset-0 z-50 bg-[#14141F]/35 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-[60] bg-[#14141F]/35 backdrop-blur-xs flex items-center justify-center p-4"
           onClick={() => setAppliedModalItem(null)}
         >
           <div

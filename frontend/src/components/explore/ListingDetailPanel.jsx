@@ -5,6 +5,7 @@ import {
   Loader2,
   RefreshCw,
   Sparkles,
+  X,
 } from 'lucide-react';
 import {
   formatShortDate,
@@ -24,10 +25,16 @@ export default function ListingDetailPanel({
   isSaved,
   onToggleSave,
   onApplyClick,
+  inSheet = false,
+  onClose,
 }) {
+  const wrapperClass = inSheet
+    ? 'bg-white p-5 sm:p-6'
+    : 'rounded-[24px] bg-white border border-[#E7E9F2] p-6 shadow-[0_14px_40px_-14px_rgba(15,23,42,0.08)] lg:sticky lg:top-6';
+
   if (loading && !item) {
     return (
-      <aside className="rounded-[24px] bg-white border border-[#E7E9F2] p-6 shadow-[0_14px_40px_-14px_rgba(15,23,42,0.08)] lg:sticky lg:top-6">
+      <aside className={wrapperClass}>
         <div className="animate-pulse space-y-4">
           <div className="flex justify-between">
             <div className="h-5 w-24 rounded-full bg-[#ECEEF5]" />
@@ -57,7 +64,7 @@ export default function ListingDetailPanel({
   const deadlineText = getDeadlineText(item);
 
   return (
-    <aside className="rounded-[24px] bg-white border border-[#E7E9F2] p-6 shadow-[0_14px_40px_-14px_rgba(15,23,42,0.08)] lg:sticky lg:top-6">
+    <aside className={wrapperClass}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium ${badgeClass}`}>
@@ -81,6 +88,16 @@ export default function ListingDetailPanel({
           <span className="px-2.5 py-0.5 rounded-full bg-[#EEF0FF] text-[#5B4DF5] text-[11px] font-semibold">
             {item.matchScore ?? 0}% match
           </span>
+          {onClose && !inSheet && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close details"
+              className="p-1.5 rounded-full text-[#9CA3AF] hover:text-[#14141F] hover:bg-[#F6F7FB] cursor-pointer"
+            >
+              <X size={16} />
+            </button>
+          )}
         </div>
       </div>
 
@@ -110,10 +127,10 @@ export default function ListingDetailPanel({
           {initials}
         </div>
         <div className="min-w-0">
-          <h2 className="text-[19px] font-bold text-[#14141F] leading-[1.25] tracking-[-0.02em]">
+          <h2 className="text-[18px] sm:text-[19px] font-bold text-[#14141F] leading-[1.25] tracking-[-0.02em] break-words">
             {item.title}
           </h2>
-          <p className="mt-0.5 text-[12.5px] text-[#6B7280]">
+          <p className="mt-0.5 text-[12.5px] text-[#6B7280] break-words">
             by {item.organization} ·{' '}
             <span className="capitalize">{item.listingType}</span>
           </p>
@@ -132,19 +149,25 @@ export default function ListingDetailPanel({
       <div className="mt-5 pb-5 border-b border-[#F1F2F7] grid grid-cols-2 gap-x-4 gap-y-3.5">
         <div>
           <p className="text-[11px] text-[#9CA3AF]">Location</p>
-          <p className="mt-0.5 text-[12.5px] font-semibold text-[#14141F]">{locationText}</p>
+          <p className="mt-0.5 text-[12.5px] font-semibold text-[#14141F] break-words">
+            {locationText}
+          </p>
         </div>
         <div>
           <p className="text-[11px] text-[#9CA3AF]">Deadline</p>
-          <p className="mt-0.5 text-[12.5px] font-semibold text-[#14141F]">{deadlineText}</p>
+          <p className="mt-0.5 text-[12.5px] font-semibold text-[#14141F] break-words">
+            {deadlineText}
+          </p>
         </div>
         <div>
           <p className="text-[11px] text-[#9CA3AF]">Reward</p>
-          <p className="mt-0.5 text-[12.5px] font-semibold text-[#14141F]">{item.reward}</p>
+          <p className="mt-0.5 text-[12.5px] font-semibold text-[#14141F] break-words">
+            {item.reward}
+          </p>
         </div>
         <div>
           <p className="text-[11px] text-[#9CA3AF]">Team size / Role type</p>
-          <p className="mt-0.5 text-[12.5px] font-semibold text-[#14141F]">
+          <p className="mt-0.5 text-[12.5px] font-semibold text-[#14141F] break-words">
             {item.teamSizeOrRoleType || '—'}
           </p>
         </div>
@@ -170,6 +193,7 @@ export default function ListingDetailPanel({
         <span>Posted {formatShortDate(item.createdAt)}</span>
         <Link
           to={`/listings/${item.listingType}/${item._id}`}
+          onClick={onClose}
           className="inline-flex items-center gap-1 font-medium text-[#5B4DF5] hover:underline"
         >
           <span>Full details</span>

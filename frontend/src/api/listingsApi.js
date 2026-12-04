@@ -41,7 +41,7 @@ export const listingsApi = {
   getFeaturedOpportunities({ limit = 10, status = 'Active' } = {}, options = {}) {
     return apiRequest('/opportunities/featured', {
       method: 'GET',
-      params: { limit, status },
+      params: status && status !== 'All' ? { limit, status } : { limit },
       ...options,
     });
   },
@@ -71,7 +71,7 @@ export const listingsApi = {
   getFeaturedHackathons({ limit = 10, status = 'Active' } = {}, options = {}) {
     return apiRequest('/hackathons/featured', {
       method: 'GET',
-      params: { limit, status },
+      params: status && status !== 'All' ? { limit, status } : { limit },
       ...options,
     });
   },
